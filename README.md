@@ -4,7 +4,7 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 
 项目采用 Rust 核心与 Kotlin Android 外壳的混合架构：应用目录、图标磁贴、GLES 3.0 渲染、输入与焦点状态机、桌面配置模型、备份归档和更新版本解析由 Rust 实现，编译为 `libhydrogen.so`；Activity 与 View 生命周期、PackageManager 访问、文件选择器、文字栅格化、无障碍节点以及更新下载与安装由 Kotlin 实现。
 
-当前版本为 0.1.0，版本号定义在 `android/gradle.properties`。
+版本号定义在 `android/gradle.properties`。
 
 ## 功能
 

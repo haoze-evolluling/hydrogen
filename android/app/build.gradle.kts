@@ -67,9 +67,9 @@ val releaseAbis = requestedAbis ?: releaseDefaultAbis
 
 // ---- Version (single source of truth: android/gradle.properties) ----------
 val hydrogenVersionName: String =
-    providers.gradleProperty("hydrogen.versionName").getOrElse("0.1.0")
+    providers.gradleProperty("hydrogen.versionName").get()
 val hydrogenVersionCode: Int =
-    providers.gradleProperty("hydrogen.versionCode").getOrElse("1").toInt()
+    providers.gradleProperty("hydrogen.versionCode").get().toInt()
 
 android {
     namespace = "com.hydrogen.launcher"
