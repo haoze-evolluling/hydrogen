@@ -1,126 +1,265 @@
 # Hydrogen
 
-面向 Android TV 与电视盒子的第三方桌面启动器，视觉与交互参考 Apple tvOS：实景壁纸、横版圆角应用图标、玻璃质感 Dock 与细腻的焦点视差动画。
+Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher）。应用注册为系统的 HOME、LAUNCHER 与 LEANBACK_LAUNCHER 入口，可设为默认桌面。界面以遥控器操作为主，同时支持触摸屏。
+
+项目采用 Rust 核心与 Kotlin Android 外壳的混合架构：应用目录、图标磁贴、GLES 3.0 渲染、输入与焦点状态机、桌面配置模型、备份归档和更新版本解析由 Rust 实现，编译为 `libhydrogen.so`；Activity 与 View 生命周期、PackageManager 访问、文件选择器、文字栅格化、无障碍节点以及更新下载与安装由 Kotlin 实现。
+
+当前版本为 0.1.0，版本号定义在 `android/gradle.properties`。
 
 ## 功能
 
-- **沉浸式首页**：内置实景壁纸（慢速 Ken Burns 推镜），支持预览并应用本地图片，首屏只留壁纸、时钟与 Dock。
-- **分时问候**：左上角按凌晨 / 早上 / 中午 / 下午 / 晚上显示对应问候语，同段内每 40 秒轮换一句；逗号后自动换行并缩小字号形成主副层次，下方附遥控器操作提示。
-- **应用 Dock**：7 个 5:3 横版图标位，玻璃质感圆角底栏；焦点图标分层视差、光扫、缩放并显示对应名称。
-- **应用库**：6 列 5:3 横版图标网格，支持方向键浏览与滚动、入场交错动画，也可以隐藏应用、按最近打开排序或更换应用封面。
-- **快捷设置**：按菜单键、点击右上角设置按钮或 Dock 中的设置图标打开玻璃面板，可设置默认桌面、检查更新和调整桌面外观。
-- **在线更新**：读取 GitHub Releases 的最新版本，在快捷设置内检查、下载并调起系统安装器；启动时静默检查，发现新版本在「检查更新」磁贴上提示。
-- **待机时钟**：默认闲置 75 秒后进入，可自选间隔及壁纸或低亮度黑底样式。按任意键返回，点击右上角时钟可立即进入。
-- **常用优先**：记录应用启动次数，Dock 自动优先排列常用应用。
-- **Dock 场景**：家庭、观影和游戏场景分别保存 Dock 排列。
-- **备份与恢复**：将桌面设置和自定义图片导出为 ZIP 文件，支持在另一台设备上恢复。
-- **默认桌面提醒**：未设为默认桌面时顶部显示轻量提示；监听安装/卸载并自动刷新应用。
-- **遥控器操作**：方向键导航、OK 启动、返回键回到桌面；绑定 HOME 后可作默认桌面。
-- **原生渲染**：Rust 和 GLES 3.0 绘制各页面，使用弹簧动画，按 1280×720dp 设计等比缩放。
+### 桌面与 Dock
+
+- 横向全屏、隐藏系统栏的沉浸式界面；启动时要求设备支持 GLES 3.0，不支持时提示并退出。
+- 首页包含底部 Dock、按时段轮换的问候语、右上角时间与设置入口；未设为默认桌面时显示提示文字。
+- Dock 最多 8 个槽位，可放置应用库、设置与任意已安装应用；应用库与设置槽位在同一个 Dock 中各至多出现一次。
+- 长按 Dock 项打开编辑菜单：替换应用、添加应用、左移、右移、从 Dock 移除。应用库项不可替换或移除，Dock 至少保留 1 项，达到 8 项时不能继续添加。
+- 提供三个 Dock 场景：家庭、观影、游戏，各自保存独立排列。未保存排列的场景按启动次数自动生成：应用库、最常用的 5 个应用、设置；未安装的应用自动跳过，保存的排列全部失效时回退到自动排列。
+- 方向键移动焦点，OK 确认；菜单键打开快速设置；返回键关闭当前面板或回到首页。首页中从 Dock 按下方向键或点击空白区域可进入应用库。
+
+### 应用库
+
+- 6 列网格，可通过方向键或触摸拖动滚动；在首行按上方向键返回首页。
+- 支持两种排序：默认顺序（第三方应用在前、系统应用在后，各组内按名称排序）与最近打开优先（按启动历史排序，未使用过的应用保持原顺序）。
+- 长按 OK 或按菜单键打开所选应用的管理菜单：应用信息、更换封面、恢复默认封面、从应用库隐藏、应用库设置。
+- 隐藏的应用不显示在应用库中，可在“桌面管理 > 应用库设置 > 恢复隐藏应用”中恢复。
+- 扫描声明 `CATEGORY_LAUNCHER`、`CATEGORY_LEANBACK_LAUNCHER` 与 `CATEGORY_INFO` 的应用（部分电视应用仅以 INFO 声明入口），排除 Hydrogen 自身并按包名去重。
+- 监听应用安装、卸载、替换与变更广播并刷新列表；替换过程中的中间事件会被忽略，避免出现短暂的空列表。
+- 应用标签、图标与版本修订（APK 与分包路径的时间戳）写入索引缓存，未发生变化时复用缓存，发生变化时重新扫描并生成磁贴。
+
+### 图标磁贴与封面
+
+- 磁贴比例为 5:3。应用提供足够宽度的横幅时优先使用横幅，否则处理图标：自适应图标分离前景与背景图层；检测并去除纯色底板；对常见电视应用使用内置配方（渐变底色、白色化、保留原色、图层整合等）；无法识别的图标使用应用名首字母底板兜底。
+- 磁贴由 Rust 生成并缓存：内存缓存与磁盘缓存两级，缓存键包含包名、版本修订、目标宽度与资源键（语言、密度、UI 模式）。
+- 磁盘缓存异步写入，按修改时间清理最旧条目，上限为 200 项或 64 MB。
+- 自定义封面以 JPEG 保存为 640×384（5:3），在 Dock 与应用库中统一使用，可随时恢复默认封面。
+
+### 壁纸与模糊效果
+
+- 内置三张壁纸：海岸列车（coast，默认）、地球微光（earth）、土星环（saturn）。
+- 可从设备或 U 盘导入本地图片：读取时按 EXIF 方向校正，长边限制为 2048 像素，按 5:3 中心裁剪封面，压平为不透明 JPEG；应用前可预览，也可恢复默认壁纸。
+- 壁纸会随焦点与页面变化产生缩放和位移；面板的玻璃效果从同一壁纸区域取样，保证视觉连续。
+- 模糊效果分为三档：类模糊（Android 7.0+，颜色近似）、普通模糊（Android 12 / API 31+）、高级模糊（Android 13 / API 33+）。设备不支持所选档位时按“高级 → 普通 → 类模糊”回退，设置面板中不可用的档位置灰。
+- 面板、浮层与设置卡片使用玻璃裁剪、模糊与高光着色器绘制。
+
+### 待机时钟
+
+- 闲置时间可选 30 秒、1 分钟、75 秒（默认）、3 分钟、5 分钟或手动。
+- 超时后自动进入待机时钟；也可点击右上角时间手动进入。
+- 提供壁纸时钟与低亮度黑底时钟两种样式，待机时显示当前时间与日期，按任意键或触摸唤醒。
+
+### 应用更新
+
+- 从 GitHub Releases 检查最新版本，仓库地址为 `haoze-evolluling/hydrogen`。
+- 启动首帧后静默检查一次；距上次成功检查不足 6 小时时跳过，检查失败不更新时间戳，下次启动可重试。
+- 设置面板中的“检查更新”可手动触发；状态包括检查中、已是最新、发现新版本、下载中、已下载与失败。下载时显示进度，发现新版本时显示首行更新说明。
+- 版本号按数字点分段比较，忽略 `v` 前缀与预发布后缀；选择安装包时优先名称包含 `arm64-v8a` 的 APK，否则使用第一个 APK。
+- 下载写入应用私有目录，先写 `.part` 临时文件，字节数完整后原子重命名；安装前校验 APK 包名与当前应用一致，再通过 FileProvider 交给系统安装器。
+- 需要 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES` 权限，实际安装由系统安装器确认。
+
+### 系统集成与无障碍
+
+- 注册 HOME、LAUNCHER 与 LEANBACK_LAUNCHER，作为桌面时使用 `singleTask` 启动模式，固定横屏，并在常见配置变化时避免重建。
+- 每次回到前台检测当前是否为默认桌面，未设置时在首页显示提示。
+- 分辨率、密度、语言或 UI 模式变化时，按新的磁贴宽度重新加载应用并预生成图标。
+- 通过 `ExploreByTouchHelper` 暴露虚拟无障碍节点，覆盖问候语、时间、设置按钮、Dock 图标、网格项与设置行；支持无障碍点击与长按，节点几何与绘制、命中测试共用同一套数据。
+- 界面文案为中文，文本方向与对齐跟随系统布局方向，应用名称跟随系统语言。
+
+## 技术架构
+
+### 分层与职责
+
+| 层 | 主要位置 | 职责 |
+| --- | --- | --- |
+| Kotlin 外壳 | `android/app` | Activity 与 View 生命周期、GLSurfaceView 与 EGL 上下文、JNI 调用、PackageManager 封装、文件选择与备份导入导出流程、文字栅格化、无障碍节点、更新网络请求与安装器交接 |
+| Rust 核心 | `android/native` | 应用目录扫描与索引缓存、图标磁贴生成与缓存、GLES 3.0 渲染器与着色器、焦点与输入状态机、页面路由、桌面配置模型与校验、备份 ZIP 读写、GitHub Release 解析与版本比较、像素分析 |
+| JNI 边界 | `NativeBridge`、`NativeData`、`NativeDesktop`、`ReleaseDocument` | Kotlin 调用原生方法；Rust 在需要时回调 `AndroidData`、`AndroidTileCanvas`、`TextRasterizer` 与 `NativeTile` 完成平台操作 |
+
+### 运行流程
+
+- 启动：`MainActivity` 创建 `LauncherView`（GLSurfaceView，GLES 3.0 上下文）。应用列表由 `AppRepository` 在 IO 线程通过 `NativeData.load` 加载；Rust 经 `AndroidData` 查询 PackageManager，经 `AndroidTileCanvas` 完成图标栅格化与裁剪，生成磁贴后组装为 `AppItem` 数组返回。
+- 快照：Kotlin 将应用、Dock、应用库与封面组合为 `NativeSnapshot`，连同设置面板数据 `NativeOptions` 一起投递到 GL 线程；Rust 上传纹理并保存当前状态。
+- 输入：按键、触摸与无障碍点击事件经队列投递到 GL 线程，由 Rust 的焦点和页面状态机处理。Rust 以位打包的整数返回结果（动作、索引、待机标志与编辑来源），Kotlin 据此启动应用、修改 Dock、打开系统设置或文件选择器等。
+- 渲染：Rust 每帧使用 GLES 3.0 绘制壁纸、Dock、网格、面板与玻璃效果。文字由 Kotlin 的 `TextRasterizer` 使用 Android `StaticLayout` 栅格化为位图，Rust 缓存纹理并绘制；时钟每分钟刷新。
+- 配置：Rust 负责桌面配置的校验、序列化与迁移，Kotlin 使用 `AtomicFile` 原子写入 `desktop.json`。备份与恢复由 Rust 生成、解析 ZIP，Kotlin 负责系统文件选择与图稿落盘。
+- 更新：Kotlin 使用 `HttpURLConnection` 检查与下载，Rust 解析 Release JSON 并比较版本，安装由系统安装器完成。
+
+## 目录结构
+
+```text
+hydrogen/
+├── android/
+│   ├── app/                              Android 应用模块
+│   │   ├── src/main/java/com/hydrogen/launcher/
+│   │   │   ├── MainActivity.kt           Activity 入口、应用重扫、默认桌面检测
+│   │   │   ├── data/                     应用数据、桌面配置与存储、图稿、更新
+│   │   │   └── render/                   GLSurfaceView、JNI 桥、设置流程、无障碍
+│   │   ├── src/main/assets/art/          内置壁纸
+│   │   ├── src/main/res/                 图标、横幅、主题与字符串
+│   │   ├── src/androidTest/              设备仪器测试
+│   │   └── build.gradle.kts              构建变体、签名、Rust 构建、APK 归档
+│   ├── native/                           Rust crate，产物为 libhydrogen.so
+│   │   ├── src/desktop.rs                桌面配置模型、校验与排序规则
+│   │   ├── src/desktop/archive.rs        备份 ZIP 导出与解包
+│   │   ├── src/update.rs                 Release JSON 解析与版本比较
+│   │   ├── src/pixels/                   图标底板、裁剪等像素分析
+│   │   ├── src/geometry.rs               布局几何与壁纸裁剪
+│   │   ├── src/android/                  JNI 入口、应用目录、磁贴绘制、GLES 渲染
+│   │   └── tests/                        主机测试
+│   ├── build_apk.bat                     交互式 APK 构建脚本
+│   ├── gradle.properties                 版本号单一来源
+│   ├── gradlew / gradlew.bat             Gradle Wrapper（9.5.1）
+│   └── settings.gradle.kts
+├── artwork/                              项目美术资源
+├── docs/rust-migration.md                Rust 迁移与验收记录
+├── AGENTS.md                             开发约定
+├── LICENSE                               GPL-3.0
+└── README.md
+```
 
 ## 构建
 
-构建需要 JDK 17+、Android SDK Platform 37、NDK 28.2.13676358、Rust 1.100.1 和 cargo-ndk 4.1.2。SDK 和 NDK 可通过 Android Studio 的 SDK Manager 安装。用 rustup 安装 Rust 工具链和四个 Android 目标。
+### 环境要求
+
+- JDK 17 或更高版本。
+- Android SDK：`compileSdk 37`、`targetSdk 36`、`minSdk 24`，NDK `28.2.13676358`。在 `android/local.properties` 中配置 `sdk.dir`（该文件不提交），或设置 `ANDROID_HOME`。
+- Rust `1.100.1`（由 `android/native/rust-toolchain.toml` 指定，包含 rustfmt 与 clippy）。
+- `cargo-ndk` 已加入 PATH；构建全部 ABI 时还需通过 rustup 安装 `aarch64-linux-android`、`armv7-linux-androideabi`、`i686-linux-android`、`x86_64-linux-android` 目标。
+- Gradle 由 Wrapper 自动下载（9.5.1）；构建使用 AGP 9.1.1 与 Kotlin 2.4.20。
+
+可直接用 Android Studio 打开 `android/` 目录。Gradle 会为每个变体调用 `cargo ndk` 编译 Rust 并把生成的 `jniLibs` 打包进 APK；Rust 侧使用 `gl_generator` 在构建时生成 GLES 3.0 绑定。
+
+### 构建命令
 
 ```powershell
-rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
-rustup target add --toolchain 1.100.1 aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-cargo +1.100.1 install cargo-ndk --version 4.1.2 --locked
+cd android
+.\gradlew.bat assembleDebug
 ```
-
-Debug APK 默认包含 `armeabi-v7a`、`arm64-v8a`、`x86` 和 `x86_64`。Release 默认编译 `arm64-v8a` 和 `armeabi-v7a`。用 `-PabiFilters=arm64-v8a,x86_64` 指定架构，或用 `-PabiFilters=all` 编译全部架构。运行设备需支持 GLES 3.0。
-
-Gradle 工程位于 `android/`（Android Studio 请直接打开该目录）。推荐使用菜单式编译脚本（Debug / Release / Clean）：
 
 ```powershell
-android\build_apk.bat
+cd android
+.\gradlew.bat assembleRelease
 ```
 
-或手动构建：
+默认 ABI：
+
+- Debug：`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`，便于在模拟器上运行设备测试。
+- Release：`arm64-v8a`、`armeabi-v7a`。
+
+可用 `-PabiFilters=arm64-v8a,x86_64` 指定 ABI，或用 `-PabiFilters=all` 构建全部支持的目标。
+
+### 签名配置
+
+Release 必须配置签名，否则构建在 `preReleaseBuild` 阶段报错。签名信息有两种来源：
+
+- `android/Hydrogen-keystore/key.properties`，包含 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。`storeFile` 可为相对 `key.properties` 所在目录、`android/` 根目录或 `app/` 目录的路径。密钥库目录已被 `.gitignore` 忽略。
+- 环境变量 `HYDROGEN_KEYSTORE_FILE`、`HYDROGEN_KEYSTORE_PASSWORD`、`HYDROGEN_KEY_ALIAS`、`HYDROGEN_KEY_PASSWORD`。
+
+签名启用 V2 与 V3 方案，关闭 V1。Debug 变体在存在 Release 签名时默认使用 Release 密钥签名，可用 `-PsignDebugWithRelease=false` 改用调试密钥。
+
+### 版本与产物
+
+- 版本号统一在 `android/gradle.properties` 中维护：`hydrogen.versionName` 与 `hydrogen.versionCode`；`build_apk.bat` 也读取该版本号。
+- 原始产物位于 `android/app/build/outputs/apk/<debug|release>/`。
+- 构建完成后会自动复制带版本号的副本到 `android/app/build/outputs/apk/versioned/<debug|release>/`，文件名为 `Hydrogen-<type>-v<version>.apk`。
+- Release 变体启用 R8 混淆与资源收缩。
+
+### 交互式构建脚本
+
+`android/build_apk.bat` 提供菜单式构建：
+
+- `1`：Debug + 调试密钥。
+- `2`：Debug + Release 密钥。
+- `3`：Release + Release 密钥（默认选项）。
+- `4`：执行 `gradlew clean`。
+- `0`：退出。
+
+脚本需在 `android/` 目录运行，会检查 JDK、工程结构与签名配置，并在成功后打印 APK 路径、大小、版本与签名证书信息。
+
+## 运行与调试
+
+1. 安装 APK：`adb install -r android/app/build/outputs/apk/debug/app-debug.apk`（或对应的 Release 包）。
+2. 回到系统桌面或在系统设置中选择默认桌面，将 Hydrogen 设为 HOME 应用。
+3. 使用遥控器方向键、OK、菜单键与返回键操作，也可直接触摸屏幕。
+
+调试要点：
+
+- 设备必须支持 GLES 3.0，否则启动时提示“无法启动桌面渲染”并退出。
+- 日志标签：`HydrogenRender`（渲染与 GL 错误）、`HydrogenDesktop`（设置保存与备份）、`AppRepository`（应用加载失败）。
+- 更新功能需要网络可访问 GitHub API；接口限流或网络失败会在设置面板中显示对应提示。
+- 模拟器可使用 Debug 默认包含的 `x86_64` ABI；电视盒子使用 Release 的 ARM ABI。
+
+## 测试
+
+Rust 主机测试（不需要 Android 设备）：
 
 ```powershell
-android\gradlew.bat -p android :app:assembleDebug
-adb install -r android\app\build\outputs\apk\debug\app-debug.apk
-adb shell cmd package set-home-activity com.hydrogen.launcher/.MainActivity
+cd android/native
+cargo test
 ```
 
-连接测试设备后，运行 `android\gradlew.bat -p android :app:connectedDebugAndroidTest` 验证桌面交互、应用数据、备份恢复和 GLES 渲染。
+覆盖桌面配置的校验、序列化与旧格式迁移，Dock 与排序规则，Release JSON 解析与版本比较，图标底板检测，以及壁纸裁剪几何。
 
-也可以手动安装调试包和测试包，再直接运行仪器测试。
+Android 设备仪器测试：
 
 ```powershell
-android\gradlew.bat -p android :app:assembleDebug :app:assembleDebugAndroidTest
-adb install -r android\app\build\outputs\apk\debug\app-debug.apk
-adb install -r -t android\app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
-adb shell am instrument -w com.hydrogen.launcher.test/androidx.test.runner.AndroidJUnitRunner
+cd android
+.\gradlew.bat connectedDebugAndroidTest
 ```
 
-设备测试覆盖首页启动与系统返回、应用库滚动、壁纸预览、快捷设置、遥控器与触摸操作，以及 Dock 编辑后的焦点恢复。
+需要一台 API 24 以上、支持 GLES 3.0 的设备或模拟器（Debug 默认包含模拟器所需的 ABI）。测试覆盖应用目录缓存与自动 Dock、桌面配置与图片备份的往返、GL 上下文重建与模糊档位、遥控器导航与返回、应用库滚动与行复用、Dock 编辑流程、设置面板层级以及更新解析。
 
-在主机上运行 Rust 单元测试。
+Rust 迁移与验收背景见 [docs/rust-migration.md](docs/rust-migration.md)。
 
-```powershell
-Push-Location android/native
-cargo test --locked
-Pop-Location
-```
+## 数据与配置
 
-Release 构建使用本地签名目录 `android/Hydrogen-keystore/`，其中包含密钥库 `hydrogen-release.jks` 与签名参数 `key.properties`（整个目录不随仓库提交，备份时一并复制即可）。APK 使用 v2 和 v3 签名。版本号统一在 `android/gradle.properties` 的 `hydrogen.versionName` / `hydrogen.versionCode` 中维护。
+### 存储位置
 
-在线更新读取 GitHub 仓库的 latest Release。发布新版本时，先在 `android/gradle.properties` 提升版本号，构建 release APK，再以 `v<版本号>` 为标签创建 Release 并上传 `Hydrogen-release-v<版本号>.apk` 资产（多个 APK 时优先选用文件名含 `arm64-v8a` 的包）。
-
-## 操作
-
-| 按键 | 首页 | 应用库 |
-| --- | --- | --- |
-| ← / → | 切换 Dock 图标；右上角两按钮间移动 | 左右移动 |
-| ↑ / ↓ | 在右上角按钮与 Dock 之间移动；在 Dock 上按 ↓ 打开全部应用 | 上下移动；在第一行按 ↑ 回到 Dock |
-| OK | 打开应用或应用库；右上角时钟锁屏、设置按钮打开快捷设置 | 启动应用 |
-| 返回 | 退出待机时钟 | 返回首页 |
-| 菜单 | 打开快捷设置 | 打开应用菜单 |
-
-## 个性化设置
-
-| 想要做什么 | 操作入口 |
+| 位置 | 内容 |
 | --- | --- |
-| 选择壁纸 | 快捷设置 → 壁纸 → 导入本地图片或内置图集。在预览中按 OK 应用，按返回键取消。 |
-| 调整玻璃模糊 | 快捷设置 → 模糊效果。类模糊全版本可用，普通模糊需要 Android 12，高级模糊需要 Android 13。 |
-| 调整待机时钟 | 快捷设置 → 待机时钟。选择闲置时间和显示样式，选择「手动开启」可关闭自动待机。 |
-| 整理应用库 | 在应用上按菜单键或长按 OK 可隐藏应用。在「桌面管理 → 应用库设置」恢复隐藏或切换排序。「最近打开」根据从 Hydrogen 启动的应用排序。 |
-| 更换应用封面 | 在应用菜单选择「更换封面」，确认 5:3 预览后应用。封面同时显示在该应用的 Dock 磁贴。 |
-| 切换 Dock 场景 | 快捷设置 → 桌面管理 → Dock 场景。切换后长按 Dock 磁贴编辑当前场景。未编辑的场景沿用常用优先的自动排列。 |
-| 跨设备恢复配置 | 快捷设置 → 桌面管理 → 备份与恢复。恢复使用当前版本导出的 ZIP（存储模式），会替换当前设置，尚未安装的应用占位在安装后重新可用。 |
+| `filesDir/desktop.json` | 桌面配置，由 Rust 校验并序列化 |
+| `filesDir/desktop-art/<id>.jpg` | 导入的壁纸与自定义封面，`id` 为 32 位十六进制字符串 |
+| `filesDir/app-update/` | 下载的更新安装包 |
+| `cacheDir/launcher-apps.json` | 应用目录索引缓存（标签与版本修订） |
+| `cacheDir/tileart/*.tile` | 图标磁贴磁盘缓存 |
+| SharedPreferences `recent_apps` | 最近启动的应用包名，换行分隔，最多 1024 条 |
+| SharedPreferences `launch_stats` | 各应用的成功启动次数，用于自动 Dock 排序 |
+| SharedPreferences `app_update` | 上次成功检查更新的时间 |
 
-本地图片导入和 ZIP 文件读写使用设备提供的文件选择器。已导入的图片存放在应用内，原文件移动后仍可显示。没有可用文件选择器时可使用内置图集。
+### 桌面配置字段
 
-内置「地球微光」取自 NASA / Reid Wiseman 的国际空间站照片，「土星环」取自 NASA / JPL-Caltech / Space Science Institute 的卡西尼号影像。两张图片为桌面裁切并转为 WebP。[地球微光原图](https://images.nasa.gov/details/iss040e090540) · [土星环原图](https://science.nasa.gov/photojournal/the-day-the-earth-smiled/)
+`desktop.json` 由 Rust 定义并校验，格式版本为 1：
 
-## 结构
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `wallpaper` | `coast` | 内置壁纸 `coast`、`earth`、`saturn`，或 32 位图稿 ID |
+| `idleSeconds` | `75` | 待机等待秒数，取值 30、60、75、180、300；0 表示手动进入 |
+| `darkClock` | `false` | 待机时钟是否使用低亮度黑底样式 |
+| `hidden` | 空 | 从应用库隐藏的包名集合 |
+| `recentFirst` | `false` | 应用库是否按最近打开排序 |
+| `scene` | `family` | 当前 Dock 场景：`family`、`movies`、`games` |
+| `docks` | 空 | 各场景保存的 Dock 排列，槽位为 `library`、`settings` 或 `app:<package>`，每个场景 1 至 8 个且不重复 |
+| `covers` | 空 | 包名到封面图稿 ID 的映射 |
+| `blurMode` | `advanced` | `approximate`、`normal`、`advanced`；兼容旧的布尔值 `blur` 字段 |
+| `version` | `1` | 配置格式版本 |
 
-```
-android/
-├── native/
-│   ├── src/
-│   │   ├── pixels/          # 图标像素分析与处理
-│   │   ├── geometry.rs      # 壁纸裁切与圆角几何
-│   │   ├── desktop/         # 桌面配置和 ZIP 备份
-│   │   ├── update.rs        # 版本比较与 APK 选择
-│   │   └── android/
-│   │       ├── data/       # 应用目录、磁贴生成与缓存、常用应用排行
-│   │       └── render/     # GLES 场景、着色器、各页面与焦点状态
-│   └── tests/              # Rust 主机测试
-└── app/src/
-    ├── main/java/com/hydrogen/launcher/
-    │   ├── MainActivity.kt  # 沉浸式窗口、生命周期与 HOME 重置
-    │   ├── render/          # GLSurfaceView、输入与无障碍、Canvas 文字栅格化
-    │   └── data/            # Android 系统服务、文件选择和安装器适配
-    └── androidTest/        # 渲染、配置备份与设备交互测试
-```
+配置损坏或校验失败时回退为默认配置，不会阻止启动。
 
-整个桌面使用一个 `GLSurfaceView`。Kotlin 通过 JNI 调用 Rust 数据层和 GLES 渲染器，Gradle 通过 Cargo 构建 `libhydrogen.so` 并打包。内置壁纸位于 `android/app/src/main/assets/art/`，页面切换时保持固定。
+### 备份格式
 
-## 环境
+- 导出为 ZIP，包含 `desktop.json` 与 `art/<id>.jpg`，条目以不压缩方式存储。
+- 大小限制：归档不超过约 130 MB，配置不超过 512 KB，单张图稿不超过 12 MB，最多 1024 张图稿，解压内容总量不超过 128 MB。
+- 恢复时校验配置与图稿命名，导入图稿并重映射 ID，替换当前壁纸、封面与桌面设置；引用了未安装应用的配置会保留，并在恢复后提示缺失数量。
+- 未引用的图稿在保存或恢复后会被清理。
 
-- Android Gradle Plugin 9.1.1 / Gradle 9.5.1 / Kotlin 2.4.20（AGP 内置集成）
-- compileSdk 37，minSdk 24，targetSdk 36
-- GLES 测试使用 API 24、32、33 的参数验证上下文重建后的渲染
+## 开发约定
+
+- 单个代码文件不得超过 1000 行。
+- 修改 UI 前须遵循项目整体设计规范，保持界面风格与布局统一。
+- 提交信息使用中文，遵循 Conventional Commits 规范并与历史风格保持一致；不提交未完成或无关的修改。
+
+以上约定同时记录在 [AGENTS.md](AGENTS.md)。
+
+## 许可证
+
+本项目基于 GNU General Public License v3.0 发布，许可证全文见 [LICENSE](LICENSE)。
