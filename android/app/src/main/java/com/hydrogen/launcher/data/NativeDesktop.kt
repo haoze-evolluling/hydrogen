@@ -17,9 +17,11 @@ internal class DesktopFields(
     @JvmField val coverPackages: Array<String>,
     @JvmField val coverIds: Array<String>,
     @JvmField val blurMode: Int,
+    @JvmField val bingAutoUpdate: Boolean,
 ) {
     fun config(): DesktopConfig = DesktopConfig(
         wallpaper = wallpaper,
+        bingAutoUpdate = bingAutoUpdate,
         idleSeconds = idleSeconds,
         darkClock = darkClock,
         hidden = hidden.toSet(),

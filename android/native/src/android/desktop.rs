@@ -30,6 +30,7 @@ fn input(env: &mut JNIEnv<'_>, value: &JObject<'_>) -> Result<DesktopConfig> {
     }
     Ok(DesktopConfig {
         wallpaper: text_field(env, value, "wallpaper")?,
+        bing_auto_update: env.get_field(value, "bingAutoUpdate", "Z")?.z()?,
         idle_seconds: env.get_field(value, "idleSeconds", "I")?.i()?,
         dark_clock: env.get_field(value, "darkClock", "Z")?.z()?,
         hidden: field_array(env, value, "hidden")?.into_iter().collect(),
@@ -56,10 +57,11 @@ fn output<'local>(env: &mut JNIEnv<'local>, value: &DesktopConfig) -> Result<JOb
     let cover_packages = java_strings(env, value.covers.keys().map(String::as_str))?;
     let cover_ids = java_strings(env, value.covers.values().map(String::as_str))?;
     Ok(env.new_object(STATE,
-        "(Ljava/lang/String;IZ[Ljava/lang/String;ZLjava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;I)V",
+        "(Ljava/lang/String;IZ[Ljava/lang/String;ZLjava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;IZ)V",
         &[(&wallpaper).into(), value.idle_seconds.into(), value.dark_clock.into(), (&hidden).into(),
             value.recent_first.into(), (&scene).into(), (&family).into(), (&movies).into(), (&games).into(),
-            (&cover_packages).into(), (&cover_ids).into(), (value.blur_mode as i32).into()])?)
+            (&cover_packages).into(), (&cover_ids).into(), (value.blur_mode as i32).into(),
+            value.bing_auto_update.into()])?)
 }
 
 #[unsafe(no_mangle)]

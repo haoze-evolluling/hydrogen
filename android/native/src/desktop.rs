@@ -7,7 +7,12 @@ pub const IDLE_CHOICES: [i32; 6] = [30, 60, 75, 180, 300, 0];
 pub const MAX_DOCK_SLOTS: usize = 8;
 const MAX_RECENT: usize = 1024;
 const FORMAT_VERSION: i32 = 1;
-const BUILT_IN_WALLPAPERS: [&str; 3] = ["coast", "earth", "saturn"];
+const BUILT_IN_WALLPAPERS: [&str; 2] = ["coast", "bing"];
+const RETIRED_WALLPAPERS: [&str; 2] = ["earth", "saturn"];
+
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +58,8 @@ fn read_blur_mode<'de, D: serde::Deserializer<'de>>(input: D) -> Result<BlurMode
 pub struct DesktopConfig {
     pub version: i32,
     pub wallpaper: String,
+    #[serde(default = "default_true")]
+    pub bing_auto_update: bool,
     pub idle_seconds: i32,
     pub dark_clock: bool,
     pub hidden: BTreeSet<String>,
@@ -85,9 +92,17 @@ fn valid_slot(slot: &str) -> bool {
 
 impl DesktopConfig {
     pub fn decode(json: &str) -> io::Result<Self> {
-        let config: Self = serde_json::from_str(json)?;
+        let mut config: Self = serde_json::from_str(json)?;
+        config.migrate();
         config.validate()?;
         Ok(config)
+    }
+
+    /// Retired built-in wallpapers fall back to the default instead of discarding the settings.
+    fn migrate(&mut self) {
+        if RETIRED_WALLPAPERS.contains(&self.wallpaper.as_str()) {
+            self.wallpaper = "coast".into();
+        }
     }
 
     pub fn encode(&self) -> io::Result<String> {
@@ -203,6 +218,7 @@ impl Default for DesktopConfig {
         Self {
             version: FORMAT_VERSION,
             wallpaper: "coast".into(),
+            bing_auto_update: true,
             idle_seconds: 75,
             dark_clock: false,
             hidden: BTreeSet::new(),
@@ -231,10 +247,11 @@ mod tests {
 
     #[test]
     fn decodes_scenes_and_keeps_uninstalled_packages_in_storage() {
-        let json = r#"{"version":1,"wallpaper":"earth","idleSeconds":60,"darkClock":true,
+        let json = r#"{"version":1,"wallpaper":"bing","idleSeconds":60,"darkClock":true,
             "hidden":["tv.hidden"],"recentFirst":true,"scene":"movies","docks":{"movies":["app:tv.missing","library"]},
             "covers":{"tv.missing":"0123456789abcdef0123456789abcdef"},"blur":false}"#;
         let config = DesktopConfig::decode(json).unwrap();
+        assert!(config.bing_auto_update);
         assert_eq!(config.blur_mode, BlurMode::Approximate);
         assert_eq!(config.dock(&[], vec!["settings".into()]), ["library"]);
         assert_eq!(
@@ -275,6 +292,16 @@ mod tests {
                 config
             );
         }
+    }
+
+    #[test]
+    fn migrates_retired_wallpapers_and_defaults_bing_updates_on() {
+        let json = r#"{"version":1,"wallpaper":"saturn","idleSeconds":75,"darkClock":false,
+            "hidden":[],"recentFirst":false,"scene":"family","docks":{},"covers":{},
+            "blurMode":"advanced"}"#;
+        let config = DesktopConfig::decode(json).unwrap();
+        assert_eq!(config.wallpaper, "coast");
+        assert!(config.bing_auto_update);
     }
 
     #[test]

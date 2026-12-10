@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         view.onFirstFrame = {
             reportDrawnIfReady()
             AppUpdateManager.startupCheck()
+            launcher?.refreshWallpaper()
         }
         view.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
             updateViewport(right - left, bottom - top)
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         launcher?.let {
             it.view.onResume()
+            it.refreshWallpaper()
             refreshDefaultHome(it)
         }
     }

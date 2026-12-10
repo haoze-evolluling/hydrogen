@@ -21,6 +21,7 @@ internal enum class BlurMode(val nativeId: Int, val label: String, val minSdk: I
 /** Settings snapshot used by the Android UI. Rust evaluates and serializes it. */
 internal data class DesktopConfig(
     val wallpaper: String = BuiltInWallpaper.Coast.id,
+    val bingAutoUpdate: Boolean = true,
     val idleSeconds: Int = 75,
     val darkClock: Boolean = false,
     val hidden: Set<String> = emptySet(),
@@ -55,7 +56,8 @@ internal data class DesktopConfig(
         val media = covers.entries.toList()
         return DesktopFields(wallpaper, idleSeconds, darkClock, hidden.toTypedArray(), recentFirst, scene.id,
             slots(DockScene.Family), slots(DockScene.Movies), slots(DockScene.Games),
-            media.map { it.key }.toTypedArray(), media.map { it.value }.toTypedArray(), blurMode.nativeId)
+            media.map { it.key }.toTypedArray(), media.map { it.value }.toTypedArray(), blurMode.nativeId,
+            bingAutoUpdate)
     }
 
     companion object {

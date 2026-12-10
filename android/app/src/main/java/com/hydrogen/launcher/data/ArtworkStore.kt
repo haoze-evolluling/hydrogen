@@ -18,10 +18,9 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-internal enum class BuiltInWallpaper(val id: String, val label: String, val asset: String) {
+internal enum class BuiltInWallpaper(val id: String, val label: String, val asset: String?) {
     Coast("coast", "海岸列车", "wallpaper.webp"),
-    Earth("earth", "地球微光", "wallpaper-earth.webp"),
-    Saturn("saturn", "土星环", "wallpaper-saturn.webp");
+    Bing("bing", "必应每日壁纸", null);
 
     companion object {
         fun forId(id: String) = entries.firstOrNull { it.id == id }
@@ -30,66 +29,100 @@ internal enum class BuiltInWallpaper(val id: String, val label: String, val asse
 
 internal class ArtworkStore(private val context: Context) {
     val directory = File(context.filesDir, "desktop-art")
+    private val bingFile: File get() = File(directory, "bing.jpg")
 
     fun file(id: String): File {
         require(isFileId(id))
         return File(directory, "$id.jpg")
     }
 
-    fun loadWallpaper(id: String): Bitmap? = BuiltInWallpaper.forId(id)?.let {
-        NativeData.asset(AndroidData(context), it.asset)
-    } ?: if (isFileId(id)) decodeSaved(file(id).path) else null
+    fun loadWallpaper(id: String): Bitmap? {
+        val builtIn = BuiltInWallpaper.forId(id)
+        if (builtIn == BuiltInWallpaper.Bing) return bingWallpaper()
+        return builtIn?.asset?.let { NativeData.asset(AndroidData(context), it) }
+            ?: if (isFileId(id)) decodeSaved(file(id).path) else null
+    }
 
     fun decodeDocument(uri: Uri, cover: Boolean): Bitmap {
         val source = File.createTempFile("image-", ".tmp", context.cacheDir)
         try {
             val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Image unavailable")
             input.use { stream -> source.outputStream().use { stream.copyBounded(it, 48L * 1024 * 1024) } }
-            val bounds = bounds(source.path)
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unsupported image" }
-            val limit = if (cover) CoverWidth else WallpaperLimit
-            val largest = max(bounds.outWidth, bounds.outHeight)
-            var sample = 1
-            while (largest / sample > limit * 2 ||
-                (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 8_000_000) sample *= 2
-            var image = checkNotNull(BitmapFactory.decodeFile(source.path, bitmapOptions().apply {
-                inSampleSize = sample
-            }))
-            fun replace(next: Bitmap) {
-                if (next !== image) image.recycle()
-                image = next
-            }
-            try {
-                replace(orient(image, source))
-                val width = image.width
-                val height = image.height
-                if (cover) {
-                    val cropWidth = minOf(width, (height.toLong() * 5 / 3).toInt()).coerceAtLeast(1)
-                    val cropHeight = minOf(height, (width.toLong() * 3 / 5).toInt()).coerceAtLeast(1)
-                    replace(Bitmap.createBitmap(image, (width - cropWidth) / 2, (height - cropHeight) / 2,
-                        cropWidth, cropHeight))
-                    replace(Bitmap.createScaledBitmap(image, CoverWidth, CoverHeight, true))
-                } else if (max(width, height) > limit) {
-                    val scale = limit.toDouble() / max(width, height)
-                    replace(Bitmap.createScaledBitmap(image, (width * scale).roundToInt().coerceAtLeast(1),
-                        (height * scale).roundToInt().coerceAtLeast(1), true))
-                }
-                if (image.hasAlpha() || image.config != Bitmap.Config.ARGB_8888) {
-                    val opaque = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-                    Canvas(opaque).apply {
-                        drawColor(Color.BLACK)
-                        drawBitmap(image, 0f, 0f, null)
-                    }
-                    opaque.setHasAlpha(false)
-                    replace(opaque)
-                }
-                return image
-            } catch (failure: Exception) {
-                image.recycle()
-                throw failure
-            }
+            return decodeImage(source, cover)
         } finally {
             source.delete()
+        }
+    }
+
+    /** Decodes a downloaded file with the same limits as an imported wallpaper. */
+    fun decodeWallpaper(file: File): Bitmap = decodeImage(file, cover = false)
+
+    fun bingWallpaper(): Bitmap? = decodeSaved(bingFile.path)
+
+    /** Milliseconds since the Bing image was saved, or [Long.MAX_VALUE] when there is none. */
+    fun bingAge(): Long = if (bingFile.isFile) System.currentTimeMillis() - bingFile.lastModified() else Long.MAX_VALUE
+
+    fun saveBing(bitmap: Bitmap) {
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("Cannot create artwork directory")
+        }
+        val temp = File.createTempFile("bing-", ".part", directory)
+        try {
+            temp.outputStream().use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)) { "Cannot encode artwork" }
+                stream.fd.sync()
+            }
+            if (!temp.renameTo(bingFile) && (!bingFile.delete() || !temp.renameTo(bingFile))) {
+                throw IOException("Cannot save artwork")
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun decodeImage(source: File, cover: Boolean): Bitmap {
+        val bounds = bounds(source.path)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unsupported image" }
+        val limit = if (cover) CoverWidth else WallpaperLimit
+        val largest = max(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (largest / sample > limit * 2 ||
+            (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 8_000_000) sample *= 2
+        var image = checkNotNull(BitmapFactory.decodeFile(source.path, bitmapOptions().apply {
+            inSampleSize = sample
+        }))
+        fun replace(next: Bitmap) {
+            if (next !== image) image.recycle()
+            image = next
+        }
+        try {
+            replace(orient(image, source))
+            val width = image.width
+            val height = image.height
+            if (cover) {
+                val cropWidth = minOf(width, (height.toLong() * 5 / 3).toInt()).coerceAtLeast(1)
+                val cropHeight = minOf(height, (width.toLong() * 3 / 5).toInt()).coerceAtLeast(1)
+                replace(Bitmap.createBitmap(image, (width - cropWidth) / 2, (height - cropHeight) / 2,
+                    cropWidth, cropHeight))
+                replace(Bitmap.createScaledBitmap(image, CoverWidth, CoverHeight, true))
+            } else if (max(width, height) > limit) {
+                val scale = limit.toDouble() / max(width, height)
+                replace(Bitmap.createScaledBitmap(image, (width * scale).roundToInt().coerceAtLeast(1),
+                    (height * scale).roundToInt().coerceAtLeast(1), true))
+            }
+            if (image.hasAlpha() || image.config != Bitmap.Config.ARGB_8888) {
+                val opaque = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+                Canvas(opaque).apply {
+                    drawColor(Color.BLACK)
+                    drawBitmap(image, 0f, 0f, null)
+                }
+                opaque.setHasAlpha(false)
+                replace(opaque)
+            }
+            return image
+        } catch (failure: Exception) {
+            image.recycle()
+            throw failure
         }
     }
 

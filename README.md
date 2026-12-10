@@ -36,7 +36,8 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 
 ### 壁纸与模糊效果
 
-- 内置三张壁纸：海岸列车（coast，默认）、地球微光（earth）、土星环（saturn）。
+- 内置壁纸：海岸列车（coast，默认）与必应每日壁纸（bing）。必应壁纸按系统语言选择图片源：中文系统使用中国必应，其他语言使用国际必应。
+- 必应壁纸选中后下载当天图片并缓存；默认开启每日自动更新，启动或回到桌面时若缓存超过 6 小时会在后台拉取新图并淡入切换，可在壁纸面板关闭自动更新，也可随时手动“刷新必应壁纸”。下载失败时继续使用缓存；没有缓存时显示默认壁纸。
 - 可从设备或 U 盘导入本地图片：读取时按 EXIF 方向校正，长边限制为 2048 像素，按 5:3 中心裁剪封面，压平为不透明 JPEG；应用前可预览，也可恢复默认壁纸。
 - 壁纸会随焦点与页面变化产生缩放和位移；面板的玻璃效果从同一壁纸区域取样，保证视觉连续。
 - 模糊效果分为三档：类模糊（Android 7.0+，颜色近似）、普通模糊（Android 12 / API 31+）、高级模糊（Android 13 / API 33+）。设备不支持所选档位时按“高级 → 普通 → 类模糊”回退，设置面板中不可用的档位置灰。
@@ -219,6 +220,7 @@ Rust 迁移与验收背景见 [docs/rust-migration.md](docs/rust-migration.md)�
 | --- | --- |
 | `filesDir/desktop.json` | 桌面配置，由 Rust 校验并序列化 |
 | `filesDir/desktop-art/<id>.jpg` | 导入的壁纸与自定义封面，`id` 为 32 位十六进制字符串 |
+| `filesDir/desktop-art/bing.jpg` | 必应每日壁纸缓存 |
 | `filesDir/app-update/` | 下载的更新安装包 |
 | `cacheDir/launcher-apps.json` | 应用目录索引缓存（标签与版本修订） |
 | `cacheDir/tileart/*.tile` | 图标磁贴磁盘缓存 |
@@ -232,7 +234,8 @@ Rust 迁移与验收背景见 [docs/rust-migration.md](docs/rust-migration.md)�
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
-| `wallpaper` | `coast` | 内置壁纸 `coast`、`earth`、`saturn`，或 32 位图稿 ID |
+| `wallpaper` | `coast` | 内置壁纸 `coast`、`bing`，或 32 位图稿 ID；旧配置中的 `earth`、`saturn` 会自动迁移为 `coast` |
+| `bingAutoUpdate` | `true` | 必应壁纸是否每日自动更新（缓存超过 6 小时时刷新） |
 | `idleSeconds` | `75` | 待机等待秒数，取值 30、60、75、180、300；0 表示手动进入 |
 | `darkClock` | `false` | 待机时钟是否使用低亮度黑底样式 |
 | `hidden` | 空 | 从应用库隐藏的包名集合 |

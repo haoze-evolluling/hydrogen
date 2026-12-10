@@ -112,6 +112,11 @@ internal class LauncherView(
         events.add { NativeBridge.resume(now) }
     }
 
+    /** Re-reads the wallpaper for [wallpaper] and crossfades to it, e.g. after a Bing refresh. */
+    fun reloadWallpaper() {
+        events.add { renderer.reloadWallpaper() }
+    }
+
     fun resetHome() {
         ++serial
         options = null
@@ -232,6 +237,17 @@ internal class LauncherView(
             val crossfade = value.preview != null || uploadedWallpaper?.preview != null
             if (bitmap == null || !NativeBridge.wallpaper(bitmap, crossfade)) {
                 Log.w("HydrogenRender", "Could not apply the selected wallpaper")
+                return
+            }
+            uploadedWallpaper = value
+        }
+
+        fun reloadWallpaper() {
+            if (!ready) return
+            val value = wallpaper
+            val bitmap = resolveWallpaper(value)
+            if (bitmap == null || !NativeBridge.wallpaper(bitmap, true)) {
+                Log.w("HydrogenRender", "Could not refresh the wallpaper")
                 return
             }
             uploadedWallpaper = value

@@ -62,6 +62,8 @@ internal class LauncherController(
         refreshSettings()
     }
 
+    fun refreshWallpaper() = desktop.refreshWallpaperIfNeeded()
+
     fun refreshSettings() {
         view.settings = nativeSettings(defaultHome, view.blurMode, AppUpdateManager.state.value,
             desktop.details())

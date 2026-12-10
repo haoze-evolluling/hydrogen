@@ -16,6 +16,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.hydrogen.launcher.data.AppItem
 import com.hydrogen.launcher.data.ArtworkStore
+import com.hydrogen.launcher.data.BingWallpaper
 import com.hydrogen.launcher.data.BlurMode
 import com.hydrogen.launcher.data.BuiltInWallpaper
 import com.hydrogen.launcher.data.DesktopBackup
@@ -24,6 +25,7 @@ import com.hydrogen.launcher.data.DesktopStore
 import com.hydrogen.launcher.data.DockScene
 import com.hydrogen.launcher.data.DockSlot
 import com.hydrogen.launcher.data.LauncherApps
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +57,7 @@ internal class DesktopCustomization(
     private var displayed: Screen? = null
     private var navigation = 0
     private var working = false
+    private var bingRefreshing = false
     private var request = savedState?.getBundle("desktopRequest")?.let { data ->
         Document.entries.firstOrNull { it.name == data.getString("kind") }?.let {
             Request(it, data.getString("package").orEmpty(), data.getString("label").orEmpty())
@@ -182,25 +185,119 @@ internal class DesktopCustomization(
     private fun wallpapers() = Screen("壁纸", buildList {
         add(row("导入本地图片", "从设备或 U 盘选图") { pick(Request(Document.Wallpaper)) })
         add(row("内置图集", wallpaperName()) { push { gallery() } })
+        if (config.wallpaper == BuiltInWallpaper.Bing.id) {
+            add(row("刷新必应壁纸", "获取今天的图片") { fetchBing() })
+        }
+        add(row("必应壁纸自动更新", if (config.bingAutoUpdate) "已开启" else "已关闭") {
+            push(if (config.bingAutoUpdate) 0 else 1) { bingUpdates() }
+        })
         if (config.wallpaper != BuiltInWallpaper.Coast.id) {
             add(row("恢复默认壁纸", BuiltInWallpaper.Coast.label) { previewBuiltIn(BuiltInWallpaper.Coast) })
         }
     })
 
+    private fun bingUpdates() = Screen("必应壁纸自动更新", listOf(true, false).map { auto ->
+        val label = if (auto) "每日自动更新" else "仅手动更新"
+        row(label, if (config.bingAutoUpdate == auto) "当前" else "") {
+            save(config.copy(bingAutoUpdate = auto)) { if (it) back() }
+        }
+    })
+
     private fun gallery() = Screen("内置图集", BuiltInWallpaper.entries.map { wallpaper ->
-        row(wallpaper.label, if (wallpaper.id == config.wallpaper) "当前壁纸" else "") { previewBuiltIn(wallpaper) }
+        val detail = when {
+            wallpaper.id == config.wallpaper -> "当前壁纸"
+            wallpaper == BuiltInWallpaper.Bing -> if (config.bingAutoUpdate) "每日自动更新" else "手动更新"
+            else -> ""
+        }
+        row(wallpaper.label, detail) { previewBuiltIn(wallpaper) }
     })
 
     private fun previewBuiltIn(wallpaper: BuiltInWallpaper) {
+        if (wallpaper == BuiltInWallpaper.Bing) return previewBing()
         perform("无法打开壁纸", { checkNotNull(artwork.loadWallpaper(wallpaper.id)) }) { image, here ->
             if (here) previewWallpaper(image, wallpaper)
+        }
+    }
+
+    private fun previewBing() {
+        if (artwork.bingAge() < BingWallpaper.REFRESH_INTERVAL_MS) {
+            perform("无法打开壁纸", { checkNotNull(artwork.bingWallpaper()) }) { image, here ->
+                if (here) previewWallpaper(image, BuiltInWallpaper.Bing)
+            }
+        } else {
+            fetchBing()
+        }
+    }
+
+    /** Replaces the gallery with a loading row until the download finishes. */
+    private fun fetchBing() {
+        if (working) return view.resumeInput()
+        working = true
+        push { Screen("必应每日壁纸", listOf(row("正在获取今天的必应壁纸…", enabled = false) {})) }
+        val before = navigation
+        activity.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { downloadBing() } }
+            working = false
+            if (before == navigation) {
+                stack.removeLastOrNull()
+                result.fold({ image -> previewWallpaper(image, BuiltInWallpaper.Bing) }, { failure ->
+                    Log.w("HydrogenDesktop", "Cannot fetch the Bing wallpaper", failure)
+                    message((failure as? BingWallpaper.Failure)?.message ?: "无法获取必应壁纸")
+                    render()
+                })
+            }
+            view.resumeInput()
+        }
+    }
+
+    private fun downloadBing(): Bitmap {
+        val temp = File.createTempFile("bing-", ".jpg", activity.cacheDir)
+        try {
+            BingWallpaper.download(temp)
+            return artwork.decodeWallpaper(temp)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** Runs in the background when Bing is the current wallpaper and its image is stale. */
+    fun refreshWallpaperIfNeeded() {
+        if (config.wallpaper != BuiltInWallpaper.Bing.id || !config.bingAutoUpdate) return
+        if (bingRefreshing) return
+        val age = artwork.bingAge()
+        if (age < BingWallpaper.REFRESH_INTERVAL_MS) return
+        val hadImage = age != Long.MAX_VALUE
+        bingRefreshing = true
+        activity.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val image = downloadBing()
+                    try {
+                        artwork.saveBing(image)
+                    } finally {
+                        image.recycle()
+                    }
+                }
+            }
+            bingRefreshing = false
+            result.fold({
+                if (config.wallpaper == BuiltInWallpaper.Bing.id) view.reloadWallpaper()
+            }, { failure ->
+                Log.w("HydrogenDesktop", "Cannot refresh the Bing wallpaper", failure)
+                if (!hadImage && config.wallpaper == BuiltInWallpaper.Bing.id) {
+                    message((failure as? BingWallpaper.Failure)?.message ?: "无法获取必应壁纸")
+                }
+            })
         }
     }
 
     private fun previewWallpaper(bitmap: Bitmap, builtIn: BuiltInWallpaper? = null) = push {
         Screen("壁纸预览", listOf(
             row("应用壁纸", builtIn?.label.orEmpty()) {
-                save({ config.copy(wallpaper = builtIn?.id ?: artwork.save(bitmap)) }, "壁纸已应用") {
+                save({
+                    if (builtIn == BuiltInWallpaper.Bing) artwork.saveBing(bitmap)
+                    config.copy(wallpaper = builtIn?.id ?: artwork.save(bitmap))
+                }, "壁纸已应用") {
                     if (it) back()
                 }
             },
@@ -415,6 +512,7 @@ internal class DesktopCustomization(
         config = next
         applyAppearance()
         onChanged()
+        refreshWallpaperIfNeeded()
     }
 
     private fun <T> perform(failureMessage: String, work: () -> T, done: (T, Boolean) -> Unit) {
