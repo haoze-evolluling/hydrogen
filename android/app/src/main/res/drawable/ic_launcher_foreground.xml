@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- The bezel and screen share corner centers for an even front-facing rim. -->
+    <path android:name="glassEdge"
+        android:pathData="M33,37 H75 C79.5,37 82,39.5 82,44 V64 C82,68.5 79.5,71 75,71 H33 C28.5,71 26,68.5 26,64 V44 C26,39.5 28.5,37 33,37 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="37" android:endX="54" android:endY="71">
+                <item android:offset="0" android:color="#D8FFF0" />
+                <item android:offset="0.38" android:color="#658D99" />
+                <item android:offset="0.78" android:color="#204C64" />
+                <item android:offset="1" android:color="#81B8CF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:name="display">
+        <clip-path android:pathData="M33,38 H75 C78.85,38 81,40.15 81,44 V64 C81,67.85 78.85,70 75,70 H33 C29.15,70 27,67.85 27,64 V44 C27,40.15 29.15,38 33,38 Z" />
+        <path android:name="sky" android:pathData="M27,38 H81 V70 H27 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="36" android:startY="50" android:endX="78" android:endY="32">
+                    <item android:offset="0" android:color="#C1F2DA" />
+                    <item android:offset="0.34" android:color="#8CE5CE" />
+                    <item android:offset="0.72" android:color="#54C9C1" />
+                    <item android:offset="1" android:color="#38A8B5" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="morningLight" android:pathData="M27,38 H81 V70 H27 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="42.6" android:centerY="49.13" android:gradientRadius="15">
+                    <item android:offset="0" android:color="#CFFFF6CC" />
+                    <item android:offset="0.42" android:color="#66FFF6CC" />
+                    <item android:offset="1" android:color="#00FFF6CC" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="risingSun" android:fillColor="#FFF9DA"
+            android:pathData="M46.75,49.13 a4.15,4.15 0,1 1,-8.3 0 a4.15,4.15 0,1 1,8.3 0 Z" />
+        <path android:name="headland"
+            android:pathData="M25.59,52.08 C33.99,53.16 38.78,50.16 46.96,47.12 C54.59,44.3 60.04,44.41 67.23,46.55 C74.97,48.92 78.02,47.95 83.36,45.39 V70 H25.59 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="38" android:startY="50" android:endX="74" android:endY="50.5">
+                    <item android:offset="0" android:color="#59D5C9" />
+                    <item android:offset="0.45" android:color="#32ABAD" />
+                    <item android:offset="1" android:color="#258A9D" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="sea"
+            android:pathData="M25.59,55.26 C34.64,59.03 42.27,58.29 50.23,53.68 C56.77,49.85 61.78,47.32 69.08,48.6 C74.97,49.58 79.55,50.92 83.36,49.13 V70 H25.59 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="40" android:startY="45" android:endX="57" android:endY="69">
+                    <item android:offset="0" android:color="#238B9B" />
+                    <item android:offset="0.5" android:color="#146377" />
+                    <item android:offset="1" android:color="#173958" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="shoreLight" android:fillColor="#87D9F9E9"
+            android:pathData="M30.28,56.75 C37.8,58.84 43.69,57.43 50.23,53.68 C56.77,49.85 61.78,47.32 69.08,48.6 C71.26,48.97 73.01,49.32 74.97,49.65 C72.84,49.5 71.1,49.21 69.13,48.9 C61.94,47.84 56.6,50.64 50.66,54.18 C43.36,58.37 37.58,59.08 30.28,56.75 Z" />
+
+        <path android:name="dockGlass" android:strokeWidth="0.5"
+            android:pathData="M38.25,59.25 H69.75 C71.5,59.25 72.5,60.25 72.5,62 V64.25 C72.5,66 71.5,67 69.75,67 H38.25 C36.5,67 35.5,66 35.5,64.25 V62 C35.5,60.25 36.5,59.25 38.25,59.25 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="54" android:startY="59.25" android:endX="54" android:endY="67">
+                    <item android:offset="0" android:color="#C08BBFBE" />
+                    <item android:offset="0.42" android:color="#AD659799" />
+                    <item android:offset="1" android:color="#A3386378" />
+                </gradient>
+            </aapt:attr>
+            <aapt:attr name="android:strokeColor">
+                <gradient android:startX="54" android:startY="59.25" android:endX="54" android:endY="67">
+                    <item android:offset="0" android:color="#DBE3FFF1" />
+                    <item android:offset="0.58" android:color="#94B4D9DC" />
+                    <item android:offset="1" android:color="#688ABBC9" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="restingTiles" android:fillColor="#B8D2EBE9"
+            android:pathData="M41.1,61.25 H45.4 Q46.5,61.25 46.5,62.35 V63.9 Q46.5,65 45.4,65 H41.1 Q40,65 40,63.9 V62.35 Q40,61.25 41.1,61.25 Z
+                M62.6,61.25 H66.9 Q68,61.25 68,62.35 V63.9 Q68,65 66.9,65 H62.6 Q61.5,65 61.5,63.9 V62.35 Q61.5,61.25 62.6,61.25 Z" />
+        <path android:name="focusRing" android:fillColor="#00000000"
+            android:strokeColor="#D5EDFFF7" android:strokeWidth="0.48"
+            android:pathData="M51.05,60.25 H56.95 Q58.6,60.25 58.6,61.9 V64.35 Q58.6,66 56.95,66 H51.05 Q49.4,66 49.4,64.35 V61.9 Q49.4,60.25 51.05,60.25 Z" />
+        <path android:name="focusedTile"
+            android:pathData="M51.4,61 H56.6 Q57.7,61 57.7,62.1 V64.15 Q57.7,65.25 56.6,65.25 H51.4 Q50.3,65.25 50.3,64.15 V62.1 Q50.3,61 51.4,61 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="54" android:startY="61" android:endX="54" android:endY="65.25">
+                    <item android:offset="0" android:color="#FFFFFF" />
+                    <item android:offset="1" android:color="#AFEEDC" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="polishedRim" android:fillColor="#00000000"
+            android:strokeWidth="0.98"
+            android:pathData="M33,38 H75 C78.85,38 81,40.15 81,44 V64 C81,67.85 78.85,70 75,70 H33 C29.15,70 27,67.85 27,64 V44 C27,40.15 29.15,38 33,38 Z">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:startX="54" android:startY="38" android:endX="54" android:endY="70">
+                    <item android:offset="0" android:color="#F2FFFFFF" />
+                    <item android:offset="0.47" android:color="#A1F2FFF8" />
+                    <item android:offset="1" android:color="#5DA1E5E6" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
