@@ -84,9 +84,8 @@ pub fn extract(archive: &Path, staging: &Path) -> io::Result<DesktopConfig> {
             .strip_prefix("art/")
             .and_then(|name| name.strip_suffix(".jpg"))
             .filter(|id| is_artwork_id(id))
-            .ok_or_else(|| invalid("Invalid backup entry"))?
-            .to_owned();
-        if entry.is_dir() || media.len() >= ARTWORK_COUNT || !media.insert(id.clone()) {
+            .ok_or_else(|| invalid("Invalid backup entry"))?;
+        if entry.is_dir() || media.len() >= ARTWORK_COUNT || !media.insert(id.to_owned()) {
             return Err(invalid("Invalid backup entry"));
         }
         let limit = budget.min(ARTWORK_LIMIT);
@@ -96,7 +95,7 @@ pub fn extract(archive: &Path, staging: &Path) -> io::Result<DesktopConfig> {
         budget -= copied;
     }
     let config = settings.ok_or_else(|| invalid("Missing desktop settings"))?;
-    if media.iter().map(String::as_str).collect::<BTreeSet<_>>() != config.artwork_ids() {
+    if media.iter().map(String::as_str).ne(config.artwork_ids()) {
         return Err(invalid("Incomplete backup"));
     }
     Ok(config)
