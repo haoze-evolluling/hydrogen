@@ -1,4 +1,4 @@
-use super::super::{Result, call, string, text_field};
+use super::super::{Result, call, string, string_at, text_field};
 use super::{
     grid::{GridItem, upload_cover},
     panels::{OptionRow, SettingsData},
@@ -140,12 +140,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_grid(
     })
 }
 
-fn array_text(env: &mut JNIEnv<'_>, values: &JObjectArray<'_>, i: i32) -> Result<String> {
-    let s = JString::from(env.get_object_array_element(values, i)?);
-    let s = env.auto_local(s);
-    string(env, s.as_ref())
-}
-
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_settings(
     mut env: JNIEnv<'_>,
@@ -158,7 +152,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_settings(
         let count = env.get_array_length(&strings)?;
         let mut read = |i| {
             if i < count {
-                array_text(env, &strings, i)
+                string_at(env, &strings, i)
             } else {
                 Ok(String::new())
             }
@@ -212,8 +206,8 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_options(
         let mut rows = Vec::with_capacity(count as usize);
         for (i, flag) in flags.into_iter().enumerate() {
             rows.push(OptionRow {
-                label: array_text(env, &labels, i as i32)?,
-                detail: array_text(env, &details, i as i32)?,
+                label: string_at(env, &labels, i as i32)?,
+                detail: string_at(env, &details, i as i32)?,
                 enabled: flag != 0,
             });
         }
