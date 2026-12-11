@@ -63,14 +63,11 @@ internal class ArtworkStore(private val context: Context) {
     fun bingAge(): Long = if (bingFile.isFile) System.currentTimeMillis() - bingFile.lastModified() else Long.MAX_VALUE
 
     fun saveBing(bitmap: Bitmap) {
-        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-            throw IOException("Cannot create artwork directory")
-        }
+        ensureDirectory()
         val temp = File.createTempFile("bing-", ".part", directory)
         try {
-            temp.outputStream().use { stream ->
+            writeSynced(temp) { stream ->
                 check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)) { "Cannot encode artwork" }
-                stream.fd.sync()
             }
             if (!temp.renameTo(bingFile) && (!bingFile.delete() || !temp.renameTo(bingFile))) {
                 throw IOException("Cannot save artwork")
@@ -147,21 +144,29 @@ internal class ArtworkStore(private val context: Context) {
     }
 
     private fun create(write: (OutputStream) -> Unit): String {
-        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-            throw IOException("Cannot create artwork directory")
-        }
+        ensureDirectory()
         val id = UUID.randomUUID().toString().replace("-", "")
         val target = file(id)
         try {
-            target.outputStream().use {
-                write(it)
-                it.fd.sync()
-            }
+            writeSynced(target, write)
         } catch (failure: Exception) {
             target.delete()
             throw failure
         }
         return id
+    }
+
+    private fun ensureDirectory() {
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("Cannot create artwork directory")
+        }
+    }
+
+    private inline fun writeSynced(target: File, write: (OutputStream) -> Unit) {
+        target.outputStream().use { stream ->
+            write(stream)
+            stream.fd.sync()
+        }
     }
 
     private fun orient(bitmap: Bitmap, file: File): Bitmap {
