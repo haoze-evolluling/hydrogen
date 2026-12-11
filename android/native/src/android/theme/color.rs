@@ -62,4 +62,3 @@ pub const STATUS_NEUTRAL_DOT: f32 = 0.45;
 pub const STATUS_PROGRESS_TRACK: f32 = 0.14;
 pub const GRID_LABEL_IDLE: f32 = 0.88;
 pub const PICKER_LABEL_IDLE: f32 = 0.90;
-pub const GRID_CARET: f32 = 0.90;

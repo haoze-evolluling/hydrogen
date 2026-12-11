@@ -1,6 +1,6 @@
 use super::{
     anim::{Spring, Tween, fast_out_slow_in},
-    batch::{Batch, Color},
+    batch::Batch,
     chrome::{Layout, contains},
     home::{DOWN, LEFT, Millis, RIGHT, UP},
     shader,
@@ -12,7 +12,7 @@ use crate::android::theme::{
     layout::{TILE_ASPECT, grid as spec},
     motion, typography,
 };
-use crate::geometry::{Rect, smooth_rect};
+use crate::geometry::Rect;
 use jni::JNIEnv;
 use jni::objects::GlobalRef;
 use std::ops::Range;
@@ -52,7 +52,6 @@ pub struct GridItem {
     cover_tried: bool,
     label_drop: Spring,
     label_alpha: Spring,
-    caret: Spring,
     push_y: Spring,
 }
 
@@ -74,7 +73,6 @@ impl GridItem {
             cover_tried: false,
             label_drop: Spring::default(),
             label_alpha: Spring::at(color::GRID_LABEL_IDLE),
-            caret: Spring::default(),
             push_y: Spring::default(),
         }
     }
@@ -82,7 +80,6 @@ impl GridItem {
     fn reset_animation(&mut self) {
         self.tile.reset_animation();
         self.label_drop = Spring::default();
-        self.caret = Spring::default();
         self.push_y = Spring::default();
         self.label_alpha = Spring::at(color::GRID_LABEL_IDLE);
     }
@@ -352,11 +349,6 @@ impl Grid {
                 dt,
                 motion::GRID_LABEL_ALPHA,
             );
-            changed |= item.caret.step(
-                if focus { color::GRID_CARET } else { 0.0 },
-                dt,
-                motion::FOCUS_RING,
-            );
             changed |= item.push_y.step(
                 if nudge {
                     self.nudge_y as f32 * motion::TILE_NUDGE_DISTANCE
@@ -457,20 +449,6 @@ impl Grid {
                 item.label_alpha.value
             };
             label.draw(b, r.x + (r.w - label.w) / 2.0, y, opacity, 1.0);
-            if !self.picker {
-                let caret = Rect::new(
-                    r.x + r.w / 2.0 - l.px(spec::CARET_WIDTH * 0.5),
-                    y + label.h + l.px(spec::CARET_GAP),
-                    l.px(spec::CARET_WIDTH),
-                    l.px(spec::CARET_HEIGHT),
-                );
-                b.shape(
-                    caret,
-                    &smooth_rect(caret, l.px(spec::CARET_WIDTH * 0.5), 0.0),
-                    Color::rgb(color::WHITE, item.caret.value),
-                    0,
-                );
-            }
             if alpha < 1.0 {
                 b.opacity(start, alpha);
             }

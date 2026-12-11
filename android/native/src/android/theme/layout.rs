@@ -96,9 +96,6 @@ pub mod grid {
     pub const LABEL_DRAW_MARGIN: f32 = 40.0;
     pub const LABEL_WIDTH_INSET: f32 = 8.0;
     pub const LABEL_TOP: f32 = 12.0;
-    pub const CARET_GAP: f32 = 3.0;
-    pub const CARET_WIDTH: f32 = 2.0;
-    pub const CARET_HEIGHT: f32 = 7.0;
 }
 
 pub mod library {
