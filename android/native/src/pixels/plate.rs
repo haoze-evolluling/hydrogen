@@ -15,6 +15,19 @@ fn unmix(color: u32, plate: u32, share: f32, shift: u32) -> u32 {
     rounded_byte(base as f32 + (channel(color, shift) - base) as f32 / share)
 }
 
+fn column_distance_ranges(window: &[u16], low: &mut [u16], high: &mut [u16]) {
+    let width = low.len();
+    let (first_row, remaining_rows) = window.split_at(width);
+    low.copy_from_slice(first_row);
+    high.copy_from_slice(first_row);
+    for row in remaining_rows.chunks_exact(width) {
+        for ((lo, hi), &d) in low.iter_mut().zip(high.iter_mut()).zip(row) {
+            *lo = (*lo).min(d);
+            *hi = (*hi).max(d);
+        }
+    }
+}
+
 /// Remove the background of an icon. The supplied plate colours define the image's rows.
 pub fn remove_plate(
     pixels: &mut [u32],
@@ -52,14 +65,8 @@ pub fn remove_plate(
         // Adjacent pixels share the vertical reductions of their 5×5 windows.
         let first = y.saturating_sub(RADIUS);
         let last = (y + RADIUS).min(height - 1);
-        low.copy_from_slice(&distances[first * width..(first + 1) * width]);
-        high.copy_from_slice(&low);
-        for source in distances[(first + 1) * width..(last + 1) * width].chunks_exact(width) {
-            for ((lo, hi), &d) in low.iter_mut().zip(&mut high).zip(source) {
-                *lo = (*lo).min(d);
-                *hi = (*hi).max(d);
-            }
-        }
+        let window = &distances[first * width..(last + 1) * width];
+        column_distance_ranges(window, &mut low, &mut high);
 
         for (x, pixel) in row.iter_mut().enumerate() {
             let color = *pixel;
