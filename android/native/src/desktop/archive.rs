@@ -22,6 +22,14 @@ fn copy_bounded(source: &mut impl Read, output: &mut impl Write, limit: u64) -> 
     Ok(copied)
 }
 
+fn copy_artwork(source: &mut impl Read, output: &mut impl Write, limit: u64) -> io::Result<u64> {
+    let copied = copy_bounded(source, output, limit)?;
+    if copied == 0 {
+        return Err(invalid("Empty backup artwork"));
+    }
+    Ok(copied)
+}
+
 pub fn export(destination: &Path, artwork: &Path, config: &DesktopConfig) -> io::Result<()> {
     let settings = config.encode()?;
     let ids = config.artwork_ids();
@@ -43,11 +51,7 @@ pub fn export(destination: &Path, artwork: &Path, config: &DesktopConfig) -> io:
             return Err(invalid("Artwork unavailable or too large"));
         }
         zip.start_file(format!("art/{name}"), options)?;
-        let copied = copy_bounded(&mut BufReader::new(file), &mut zip, limit)?;
-        if copied == 0 {
-            return Err(invalid("Empty backup artwork"));
-        }
-        budget -= copied;
+        budget -= copy_artwork(&mut BufReader::new(file), &mut zip, limit)?;
     }
     zip.finish()?.flush()
 }
@@ -87,10 +91,7 @@ pub fn extract(archive: &Path, staging: &Path) -> io::Result<DesktopConfig> {
         }
         let limit = budget.min(ARTWORK_LIMIT);
         let mut file = BufWriter::new(File::create_new(staging.join(format!("{id}.jpg")))?);
-        let copied = copy_bounded(&mut entry, &mut file, limit)?;
-        if copied == 0 {
-            return Err(invalid("Empty backup artwork"));
-        }
+        let copied = copy_artwork(&mut entry, &mut file, limit)?;
         file.flush()?;
         budget -= copied;
     }
