@@ -109,19 +109,18 @@ pub fn band_color(image: &[u32], stride: usize, area: Bounds) -> Option<u32> {
     if !area.valid(image, stride) {
         return None;
     }
-    let rows = image
+    let pixels = image
         .chunks_exact(stride)
         .skip(area.top)
-        .take(area.height());
+        .take(area.height())
+        .flat_map(|row| &row[area.left..area.right]);
     let mut red = [0usize; 256];
     let mut green = [0usize; 256];
     let mut blue = [0usize; 256];
-    for row in rows.clone() {
-        for &color in &row[area.left..area.right] {
-            red[channel(color, 16) as usize] += 1;
-            green[channel(color, 8) as usize] += 1;
-            blue[channel(color, 0) as usize] += 1;
-        }
+    for &color in pixels.clone() {
+        red[channel(color, 16) as usize] += 1;
+        green[channel(color, 8) as usize] += 1;
+        blue[channel(color, 0) as usize] += 1;
     }
     let count = area.width() * area.height();
     let median = |bins: &[usize; 256]| {
@@ -135,8 +134,7 @@ pub fn band_color(image: &[u32], stride: usize, area: Bounds) -> Option<u32> {
         255
     };
     let color = rgb(median(&red), median(&green), median(&blue));
-    let near = rows
-        .flat_map(|row| &row[area.left..area.right])
+    let near = pixels
         .filter(|&&pixel| distance(pixel, color) <= 48)
         .count();
     (near as f32 >= count as f32 * 0.6).then_some(color)
