@@ -42,7 +42,6 @@ pub mod glass {
     pub const PANEL_DIM: f32 = 0.82;
     pub const PANEL_SCRIM: f32 = 0.40;
     pub const BLUR_RADIUS_DP: f32 = 12.0;
-    pub const APPROXIMATE_SAMPLE_DP: f32 = 4.5;
     pub const SATURATION: f32 = 1.5;
     pub const CONTRAST: f32 = 1.0;
     pub const LENS_HEIGHT_DP: f32 = 22.0;

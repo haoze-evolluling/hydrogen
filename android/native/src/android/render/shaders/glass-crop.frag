@@ -5,18 +5,25 @@ uniform sampler2D previousWallpaper;
 uniform vec4 source;
 uniform vec4 previousSource;
 uniform float previousOpacity;
-uniform vec2 sampleOffset;
+uniform vec2 sampleFootprint;
 out vec4 pixel;
 
 vec3 sampleWallpaper(sampler2D image, vec4 region) {
     vec2 at = region.xy + uv * region.zw;
-    vec3 center = texture(image, at).rgb;
-    if (sampleOffset.x == 0.0) return center;
+    if (sampleFootprint.x == 0.0) return texture(image, at).rgb;
 
-    vec2 delta = sampleOffset * region.zw;
-    vec2 flipped = delta * vec2(1.0, -1.0);
-    return (2.0 * center + texture(image, at + delta).rgb + texture(image, at - delta).rgb
-        + texture(image, at + flipped).rgb + texture(image, at - flipped).rgb) / 6.0;
+    // Approximate glass downsamples the slice without a Gaussian pass, so one
+    // work texel stands for a reduction-wide pixel footprint. Average a 5x5
+    // grid across that footprint; sparse taps let fine stripes alias through.
+    vec2 halfFootprint = sampleFootprint * region.zw;
+    vec3 total = vec3(0.0);
+    for (int y = 0; y < 5; y++) {
+        for (int x = 0; x < 5; x++) {
+            vec2 tap = vec2(float(x), float(y)) * 0.5 - 1.0;
+            total += texture(image, at + halfFootprint * tap).rgb;
+        }
+    }
+    return total / 25.0;
 }
 
 void main() {

@@ -120,7 +120,7 @@ pub struct Glass {
     source_uv: i32,
     previous_uv: i32,
     previous_opacity: i32,
-    sample_offset: i32,
+    sample_footprint: i32,
     axis: i32,
     center_weight: i32,
     taps: i32,
@@ -157,7 +157,7 @@ impl Glass {
         self.source_uv = shader::uniform(crop, c"source");
         self.previous_uv = shader::uniform(crop, c"previousSource");
         self.previous_opacity = shader::uniform(crop, c"previousOpacity");
-        self.sample_offset = shader::uniform(crop, c"sampleOffset");
+        self.sample_footprint = shader::uniform(crop, c"sampleFootprint");
         unsafe {
             gl::UseProgram(crop);
             gl::Uniform1i(shader::uniform(crop, c"previousWallpaper"), 1);
@@ -264,12 +264,18 @@ impl Glass {
             gl::UseProgram(self.crop);
             gl::BindTexture(gl::TEXTURE_2D, wallpaper);
             gl::Uniform4f(self.source_uv, uv.x, uv.y, uv.w, uv.h);
-            let offset = if approximate {
-                spec::APPROXIMATE_SAMPLE_DP * p.density
+            // Each work texel covers `reduction` glass pixels; hand the crop
+            // shader that half footprint so it can box-filter the whole area.
+            let footprint = if approximate {
+                reduction as f32 * 0.5
             } else {
                 0.0
             };
-            gl::Uniform2f(self.sample_offset, offset / p.size.x, offset / p.size.y);
+            gl::Uniform2f(
+                self.sample_footprint,
+                footprint / p.size.x,
+                footprint / p.size.y,
+            );
             if let Some(previous) = p.previous {
                 gl::ActiveTexture(gl::TEXTURE1);
                 gl::BindTexture(gl::TEXTURE_2D, previous.texture);

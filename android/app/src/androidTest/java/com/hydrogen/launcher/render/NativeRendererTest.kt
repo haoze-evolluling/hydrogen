@@ -390,7 +390,7 @@ class NativeRendererTest {
         try {
             withRenderer(wallpaper) {
                 val context = InstrumentationRegistry.getInstrumentation().targetContext
-                val config = Configuration(context.resources.configuration).apply { fontScale = 1.8f }
+                val config = Configuration(context.resources.configuration).apply { densityDpi = 160; fontScale = 1.8f }
                 val text = TextRasterizer(context.createConfigurationContext(config).resources)
                 val longTitle = "تطبيق ذو اسم طويل ".repeat(24)
                 val app = NativeTile(DockEntry.AppEntry(AppItem(longTitle, "test.long", Intent(), null)))
