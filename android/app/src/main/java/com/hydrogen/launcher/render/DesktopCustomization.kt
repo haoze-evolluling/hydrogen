@@ -502,7 +502,9 @@ internal class DesktopCustomization(
                 artwork.prune(before.artworkIds())
                 throw failure
             }
-            if (before.artworkIds() != updated.artworkIds()) artwork.prune(updated.artworkIds())
+            val previousArtworkIds = before.artworkIds()
+            val updatedArtworkIds = updated.artworkIds()
+            if (previousArtworkIds != updatedArtworkIds) artwork.prune(updatedArtworkIds)
             updated
         }) { saved, here ->
             publish(saved)
