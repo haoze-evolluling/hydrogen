@@ -36,26 +36,33 @@ internal class NativeSnapshot(
     visibleItems: List<AppItem> = apps?.items.orEmpty(),
     coverPaths: Map<String, String> = emptyMap(),
 ) {
-    private val byPackage = apps?.items.orEmpty().associate {
-        it.packageName to DockEntry.AppEntry(it, coverPaths[it.packageName])
-    }
-    val library: List<DockEntry.AppEntry> = visibleItems.mapNotNull { byPackage[it.packageName] }.reuse(previous?.library)
-    private val slots = apps?.dockSlots.orEmpty()
-    val dock: List<DockEntry> = buildList<DockEntry> {
-        slots.forEach { slot ->
-            when (slot) {
-                DockSlot.Library -> add(DockEntry.Library)
-                DockSlot.Settings -> add(DockEntry.Settings)
-                is DockSlot.AppEntry -> byPackage[slot.packageName]?.let(::add)
-            }
+    val library: List<DockEntry.AppEntry>
+    val dock: List<DockEntry>
+    val choices: List<DockEntry>
+
+    init {
+        val byPackage = apps?.items.orEmpty().associate {
+            it.packageName to DockEntry.AppEntry(it, coverPaths[it.packageName])
         }
-    }.reuse(previous?.dock)
-    val choices: List<DockEntry> = buildList<DockEntry> {
-        val docked = slots.mapNotNull { (it as? DockSlot.AppEntry)?.packageName }.toSet()
-        if (DockSlot.Library !in slots) add(DockEntry.Library)
-        if (DockSlot.Settings !in slots) add(DockEntry.Settings)
-        library.filterTo(this) { it.app.packageName !in docked }
-    }.reuse(previous?.choices)
+        library = visibleItems.mapNotNull { byPackage[it.packageName] }.reuse(previous?.library)
+
+        val slots = apps?.dockSlots.orEmpty()
+        dock = buildList<DockEntry> {
+            slots.forEach { slot ->
+                when (slot) {
+                    DockSlot.Library -> add(DockEntry.Library)
+                    DockSlot.Settings -> add(DockEntry.Settings)
+                    is DockSlot.AppEntry -> byPackage[slot.packageName]?.let(::add)
+                }
+            }
+        }.reuse(previous?.dock)
+        choices = buildList<DockEntry> {
+            val docked = slots.mapNotNull { (it as? DockSlot.AppEntry)?.packageName }.toSet()
+            if (DockSlot.Library !in slots) add(DockEntry.Library)
+            if (DockSlot.Settings !in slots) add(DockEntry.Settings)
+            library.filterTo(this) { it.app.packageName !in docked }
+        }.reuse(previous?.choices)
+    }
 
     private fun <T> List<T>.reuse(old: List<T>?): List<T> = if (old != null && this == old) old else this
 }
