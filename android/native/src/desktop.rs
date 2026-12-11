@@ -90,6 +90,17 @@ fn valid_slot(slot: &str) -> bool {
     matches!(slot, "library" | "settings") || slot.strip_prefix("app:").is_some_and(is_package)
 }
 
+fn valid_dock_layout(scene: &str, slots: &[String]) -> bool {
+    if !SCENES.contains(&scene) || !(1..=MAX_DOCK_SLOTS).contains(&slots.len()) {
+        return false;
+    }
+
+    let mut seen = HashSet::with_capacity(slots.len());
+    slots
+        .iter()
+        .all(|slot| valid_slot(slot) && seen.insert(slot))
+}
+
 impl DesktopConfig {
     pub fn decode(json: &str) -> io::Result<Self> {
         let mut config: Self = serde_json::from_str(json)?;
@@ -131,12 +142,7 @@ impl DesktopConfig {
             return Err(invalid("Invalid application or artwork identifier"));
         }
         for (scene, slots) in &self.docks {
-            let unique: HashSet<_> = slots.iter().collect();
-            if !SCENES.contains(&scene.as_str())
-                || !(1..=MAX_DOCK_SLOTS).contains(&slots.len())
-                || unique.len() != slots.len()
-                || !slots.iter().all(|slot| valid_slot(slot))
-            {
+            if !valid_dock_layout(scene, slots) {
                 return Err(invalid("Invalid Dock layout"));
             }
         }
