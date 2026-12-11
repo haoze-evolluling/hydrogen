@@ -45,6 +45,21 @@ fn opt_string<'a>(value: &'a Value, key: &str) -> Cow<'a, str> {
     }
 }
 
+fn select_apk(assets: &Value) -> Option<&Value> {
+    let mut first_apk = None;
+    for asset in assets.as_array()? {
+        let name = opt_string(asset, "name").trim().to_ascii_lowercase();
+        if !name.ends_with(".apk") {
+            continue;
+        }
+        if name.contains("arm64-v8a") {
+            return Some(asset);
+        }
+        first_apk.get_or_insert(asset);
+    }
+    first_apk
+}
+
 pub fn parse_latest(payload: &str, current: &str) -> ReleaseLookup {
     let Ok(release) = serde_json::from_str::<Value>(payload) else {
         return ReleaseLookup::Failed("版本信息解析失败");
@@ -60,22 +75,7 @@ pub fn parse_latest(payload: &str, current: &str) -> ReleaseLookup {
     if !is_newer(tag, current) {
         return ReleaseLookup::UpToDate;
     }
-    let mut first = None;
-    let mut arm64 = None;
-    if let Some(assets) = release["assets"].as_array() {
-        for asset in assets {
-            let name = opt_string(asset, "name").trim().to_ascii_lowercase();
-            if !name.ends_with(".apk") {
-                continue;
-            }
-            if name.contains("arm64-v8a") {
-                arm64 = Some(asset);
-                break;
-            }
-            first = first.or(Some(asset));
-        }
-    }
-    let Some(asset) = arm64.or(first) else {
+    let Some(asset) = select_apk(&release["assets"]) else {
         return ReleaseLookup::Failed("最新版本没有提供安装包");
     };
     let url = opt_string(asset, "browser_download_url");
