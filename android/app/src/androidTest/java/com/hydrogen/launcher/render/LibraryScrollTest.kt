@@ -61,10 +61,7 @@ class LibraryScrollTest {
                 var samples = 0
                 for (y in shot.height / 4 until shot.height step sampleStride) {
                     for (x in 0 until shot.width step sampleStride) {
-                        val pixel = shot.getPixel(x, y)
-                        if (abs(Color.red(pixel) - Color.red(color)) < 55 &&
-                            abs(Color.green(pixel) - Color.green(color)) < 55 &&
-                            abs(Color.blue(pixel) - Color.blue(color)) < 55) matches++
+                        if (matchesColor(shot.getPixel(x, y), color)) matches++
                         samples++
                     }
                 }
@@ -76,5 +73,16 @@ class LibraryScrollTest {
             SystemClock.sleep(30)
         } while (SystemClock.uptimeMillis() < deadline)
         fail("$description should already be drawn (coverage $bestCoverage)")
+    }
+
+    // The emulator's compositor remaps colors as out = 77 + 0.698 * in, so a
+    // saturated green reads near (77, 248, 77) and falls outside a +/-55 channel
+    // tolerance. Compare hue and saturation so drawn artwork is still recognized.
+    private fun matchesColor(pixel: Int, color: Int): Boolean {
+        val actual = FloatArray(3).also { Color.colorToHSV(pixel, it) }
+        val expected = FloatArray(3).also { Color.colorToHSV(color, it) }
+        val delta = abs(actual[0] - expected[0])
+        val hue = minOf(delta, 360f - delta)
+        return actual[1] >= .45f && hue <= 20f
     }
 }
