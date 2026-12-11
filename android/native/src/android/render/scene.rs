@@ -10,13 +10,13 @@ use super::{
     batch::{Batch, Color, alpha_stops, sample},
     chrome::{self, ClockText, DEFAULT_HINT, Greeting, Layout},
     gl,
-    glass::Glass,
+    glass::{Glass, GlassPrograms},
     grid::Grid,
     home::{Action, Home, Millis, Page, Row, Target},
     panels::{DockEditor, OptionsPanel, QuickSettings},
     shader,
     text::TextPainter,
-    tile::{Tile, TileKind, TilePainter},
+    tile::{Tile, TileKind, TilePainter, TileProgram},
 };
 use crate::android::theme::{color, effects, layout::CONTINUOUS_CORNER, motion};
 use crate::desktop::BlurMode;
@@ -313,18 +313,12 @@ impl Scene {
         ] {
             *batch = Batch::default();
         }
-        self.glass = Glass::default();
-        self.overlay_glass = Glass::default();
-        self.parent_glass = Glass::default();
-        self.top_glass = [Glass::default(), Glass::default()];
         self.card_transition = None;
         self.dock_transition = None;
         self.deferred_settings_input = None;
         self.library_grid.context_lost();
         self.picker_grid.context_lost();
         self.tiles.clear();
-        self.tile_painter = TilePainter::default();
-        self.grid_painter = TilePainter::default();
         self.layout = Layout::default();
         self.previous = -1;
         self.dirty = true;
@@ -349,13 +343,19 @@ impl Scene {
                 return false;
             }
         }
-        self.glass.init(sdk, "dock")
-            && self.overlay_glass.init(sdk, "overlay")
-            && self.parent_glass.init(sdk, "parent")
-            && self.top_glass[0].init(sdk, "top clock")
-            && self.top_glass[1].init(sdk, "top settings")
-            && self.tile_painter.init()
-            && self.grid_painter.init()
+        let Some(glass) = GlassPrograms::create(sdk) else {
+            return false;
+        };
+        let Some(tile) = TileProgram::create() else {
+            return false;
+        };
+        self.glass = Glass::new(glass);
+        self.overlay_glass = Glass::new(glass);
+        self.parent_glass = Glass::new(glass);
+        self.top_glass = [Glass::new(glass), Glass::new(glass)];
+        self.tile_painter = TilePainter::new(tile);
+        self.grid_painter = TilePainter::new(tile);
+        true
     }
 
     pub fn wallpaper(&mut self, image: Size, stride: usize, rgba: &[u8], crossfade: bool) -> bool {
@@ -644,8 +644,14 @@ impl Scene {
             return false;
         }
         rebuild |= self.dirty;
-        let show_home = library < 1.0 && self.ambient_alpha.value < 1.0;
-        if !self.prepare_top_glass(text, show_home, blur_mode) {
+        let desktop_visible = self.ambient_alpha.value < 1.0;
+        let show_home = library < 1.0 && desktop_visible;
+        let home_alpha = 1.0 - self.picker_alpha.value;
+        let chrome_alpha = home_alpha * (1.0 - self.settings_opacity());
+        if desktop_visible
+            && (library > 0.0 || chrome_alpha > 0.0)
+            && !self.prepare_top_glass(text, show_home, blur_mode)
+        {
             return false;
         }
         let dock_opacity = self.dock_opacity();
@@ -667,7 +673,7 @@ impl Scene {
                 return false;
             }
         }
-        if self.ambient_alpha.value < 1.0 {
+        if desktop_visible {
             self.background.draw(
                 viewport,
                 self.wallpaper,
@@ -676,15 +682,8 @@ impl Scene {
                 1.0,
             );
             if show_home {
-                let home_alpha = 1.0 - self.picker_alpha.value;
                 let shift = -library * viewport.height as f32;
-                self.chrome.draw(
-                    viewport,
-                    0,
-                    UNIT_UV,
-                    shift,
-                    home_alpha * (1.0 - self.settings_opacity()),
-                );
+                self.chrome.draw(viewport, 0, UNIT_UV, shift, chrome_alpha);
                 self.dock_contents
                     .draw(viewport, 0, UNIT_UV, shift, dock_opacity * home_alpha);
             }

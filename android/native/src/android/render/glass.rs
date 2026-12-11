@@ -40,7 +40,8 @@ fn surface_defines() -> String {
 #[derive(Default)]
 struct Target {
     texture: u32,
-    size: Size,
+    framebuffer: u32,
+    size: Option<Size>,
 }
 
 impl Target {
@@ -49,21 +50,28 @@ impl Target {
             self.texture = shader::new_texture();
         }
         unsafe {
-            if self.size != size {
-                gl::BindTexture(gl::TEXTURE_2D, self.texture);
-                gl::TexImage2D(
-                    gl::TEXTURE_2D,
-                    0,
-                    gl::RGBA8 as i32,
-                    size.width,
-                    size.height,
-                    0,
-                    gl::RGBA,
-                    gl::UNSIGNED_BYTE,
-                    ptr::null(),
-                );
-                self.size = size;
+            if self.framebuffer == 0 {
+                gl::GenFramebuffers(1, &mut self.framebuffer);
             }
+            gl::BindFramebuffer(gl::FRAMEBUFFER, self.framebuffer);
+            gl::Viewport(0, 0, size.width, size.height);
+            // This target owns its attachment. Its completeness only changes on allocation.
+            if self.size == Some(size) {
+                return true;
+            }
+            self.size = None;
+            gl::BindTexture(gl::TEXTURE_2D, self.texture);
+            gl::TexImage2D(
+                gl::TEXTURE_2D,
+                0,
+                gl::RGBA8 as i32,
+                size.width,
+                size.height,
+                0,
+                gl::RGBA,
+                gl::UNSIGNED_BYTE,
+                ptr::null(),
+            );
             gl::FramebufferTexture2D(
                 gl::FRAMEBUFFER,
                 gl::COLOR_ATTACHMENT0,
@@ -71,9 +79,9 @@ impl Target {
                 self.texture,
                 0,
             );
-            gl::Viewport(0, 0, size.width, size.height);
             let status = gl::CheckFramebufferStatus(gl::FRAMEBUFFER);
             if status == gl::FRAMEBUFFER_COMPLETE {
+                self.size = Some(size);
                 return true;
             }
             shader::log(
@@ -111,12 +119,11 @@ pub struct GlassParams {
     pub focus_y: f32,
 }
 
-#[derive(Default)]
-pub struct Glass {
+#[derive(Clone, Copy, Default)]
+pub struct GlassPrograms {
     crop: u32,
     blur: u32,
     surface: u32,
-    framebuffer: u32,
     source_uv: i32,
     previous_uv: i32,
     previous_opacity: i32,
@@ -133,15 +140,12 @@ pub struct Glass {
     light: i32,
     dim: i32,
     focus_y: i32,
-    slice: Target,
-    temp: Target,
-    output: Target,
     max_texture: i32,
-    last: Option<GlassParams>,
 }
 
-impl Glass {
-    pub fn init(&mut self, sdk: i32, label: &str) -> bool {
+impl GlassPrograms {
+    pub fn create(sdk: i32) -> Option<Self> {
+        let mut programs = Self::default();
         let vertex = shader::PANEL_VERTEX;
         let crop_defines = shader::style_defines(
             &[
@@ -150,14 +154,12 @@ impl Glass {
             ],
             &[],
         );
-        let Some(crop) = shader::program("wallpaper slice", vertex, CROP, &crop_defines) else {
-            return false;
-        };
-        self.crop = crop;
-        self.source_uv = shader::uniform(crop, c"source");
-        self.previous_uv = shader::uniform(crop, c"previousSource");
-        self.previous_opacity = shader::uniform(crop, c"previousOpacity");
-        self.sample_footprint = shader::uniform(crop, c"sampleFootprint");
+        let crop = shader::program("wallpaper slice", vertex, CROP, &crop_defines)?;
+        programs.crop = crop;
+        programs.source_uv = shader::uniform(crop, c"source");
+        programs.previous_uv = shader::uniform(crop, c"previousSource");
+        programs.previous_opacity = shader::uniform(crop, c"previousOpacity");
+        programs.sample_footprint = shader::uniform(crop, c"sampleFootprint");
         unsafe {
             gl::UseProgram(crop);
             gl::Uniform1i(shader::uniform(crop, c"previousWallpaper"), 1);
@@ -165,13 +167,13 @@ impl Glass {
         if sdk >= 31
             && let Some(blur) = shader::program("glass blur", vertex, BLUR, "")
         {
-            self.blur = blur;
-            self.axis = shader::uniform(blur, c"axis");
-            self.center_weight = shader::uniform(blur, c"centerWeight");
-            self.taps = shader::uniform(blur, c"taps[0]");
+            programs.blur = blur;
+            programs.axis = shader::uniform(blur, c"axis");
+            programs.center_weight = shader::uniform(blur, c"centerWeight");
+            programs.taps = shader::uniform(blur, c"taps[0]");
         }
         let defines = surface_defines();
-        let surface = (sdk >= 33 && self.blur != 0)
+        let surface = (sdk >= 33 && programs.blur != 0)
             .then(|| {
                 shader::program(
                     "glass lens",
@@ -182,33 +184,80 @@ impl Glass {
             })
             .flatten()
             .or_else(|| shader::program("glass surface", vertex, SURFACE, &defines));
-        let Some(surface) = surface else {
-            return false;
-        };
-        self.surface = surface;
-        self.size = shader::uniform(surface, c"size");
-        self.focus = shader::uniform(surface, c"focusX");
-        self.light = shader::uniform(surface, c"lightState");
-        self.dim = shader::uniform(surface, c"dim");
-        self.focus_y = shader::uniform(surface, c"focusY");
-        self.radius = shader::uniform(surface, c"cornerRadius");
-        self.height = shader::uniform(surface, c"refractionHeight");
-        self.amount = shader::uniform(surface, c"refractionAmount");
-        self.lens_enabled = shader::uniform(surface, c"lensEnabled");
+        let surface = surface?;
+        programs.surface = surface;
+        programs.size = shader::uniform(surface, c"size");
+        programs.focus = shader::uniform(surface, c"focusX");
+        programs.light = shader::uniform(surface, c"lightState");
+        programs.dim = shader::uniform(surface, c"dim");
+        programs.focus_y = shader::uniform(surface, c"focusY");
+        programs.radius = shader::uniform(surface, c"cornerRadius");
+        programs.height = shader::uniform(surface, c"refractionHeight");
+        programs.amount = shader::uniform(surface, c"refractionAmount");
+        programs.lens_enabled = shader::uniform(surface, c"lensEnabled");
         unsafe {
-            gl::GetIntegerv(gl::MAX_TEXTURE_SIZE, &mut self.max_texture);
-            gl::GenFramebuffers(1, &mut self.framebuffer);
+            gl::GetIntegerv(gl::MAX_TEXTURE_SIZE, &mut programs.max_texture);
         }
-        self.output.texture = shader::new_texture();
-        let tier = if self.lens_enabled >= 0 {
+        let tier = if programs.lens_enabled >= 0 {
             "blur + refraction"
-        } else if self.blur != 0 {
+        } else if programs.blur != 0 {
             "blur"
         } else {
             "approximate blur"
         };
-        shader::log(false, &format!("Glass {label}: {tier}"));
-        true
+        shader::log(false, &format!("Glass: {tier}"));
+        Some(programs)
+    }
+}
+
+#[derive(Default)]
+struct BlurKernel {
+    sigma: f32,
+    taps: [[f32; 2]; 6],
+    center: f32,
+}
+
+impl BlurKernel {
+    fn update(&mut self, sigma: f32) {
+        if self.sigma == sigma {
+            return;
+        }
+        self.sigma = sigma;
+        let weight = |i: f32| (-0.5 * i * i / (sigma * sigma)).exp();
+        let mut total = 1.0;
+        for (i, tap) in self.taps.iter_mut().enumerate() {
+            let x = (2 * i + 1) as f32;
+            let (a, b) = (weight(x), weight(x + 1.0));
+            let w = a + b;
+            *tap = [x + if w > 0.0 { b / w } else { 0.0 }, w];
+            total += 2.0 * w;
+        }
+        for tap in &mut self.taps {
+            tap[1] /= total;
+        }
+        self.center = 1.0 / total;
+    }
+}
+
+#[derive(Default)]
+pub struct Glass {
+    programs: GlassPrograms,
+    slice: Target,
+    temp: Target,
+    output: Target,
+    horizontal: BlurKernel,
+    vertical: BlurKernel,
+    last: Option<GlassParams>,
+}
+
+impl Glass {
+    pub fn new(programs: GlassPrograms) -> Self {
+        let mut glass = Self {
+            programs,
+            ..Self::default()
+        };
+        glass.output.texture = shader::new_texture();
+        glass
     }
 
     pub fn texture(&self) -> u32 {
@@ -218,26 +267,13 @@ impl Glass {
         self.last = None;
     }
 
-    fn blur_pass(&self, input: u32, axis_x: f32, axis_y: f32, sigma: f32) {
-        let weight = |i: f32| (-0.5 * i * i / (sigma * sigma)).exp();
-        let mut taps = [[0.0, 0.0]; 6];
-        let mut total = 1.0;
-        for (i, tap) in taps.iter_mut().enumerate() {
-            let x = (2 * i + 1) as f32;
-            let (a, b) = (weight(x), weight(x + 1.0));
-            let w = a + b;
-            *tap = [x + if w > 0.0 { b / w } else { 0.0 }, w];
-            total += 2.0 * w;
-        }
-        for tap in &mut taps {
-            tap[1] /= total;
-        }
+    fn blur_pass(&self, input: u32, axis_x: f32, axis_y: f32, kernel: &BlurKernel) {
         unsafe {
-            gl::UseProgram(self.blur);
+            gl::UseProgram(self.programs.blur);
             gl::BindTexture(gl::TEXTURE_2D, input);
-            gl::Uniform2f(self.axis, axis_x, axis_y);
-            gl::Uniform1f(self.center_weight, 1.0 / total);
-            gl::Uniform2fv(self.taps, 6, taps.as_ptr().cast());
+            gl::Uniform2f(self.programs.axis, axis_x, axis_y);
+            gl::Uniform1f(self.programs.center_weight, kernel.center);
+            gl::Uniform2fv(self.programs.taps, 6, kernel.taps.as_ptr().cast());
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
         }
     }
@@ -253,17 +289,17 @@ impl Glass {
             (sigma / 4.0).ceil().max(1.0) as i32
         };
         let work = Size {
-            width: ((p.buffer.width + reduction - 1) / reduction).min(self.max_texture),
-            height: ((p.buffer.height + reduction - 1) / reduction).min(self.max_texture),
+            width: ((p.buffer.width + reduction - 1) / reduction).min(self.programs.max_texture),
+            height: ((p.buffer.height + reduction - 1) / reduction).min(self.programs.max_texture),
         };
         if !self.slice.bind(work) {
             return false;
         }
         let uv = p.source;
         unsafe {
-            gl::UseProgram(self.crop);
+            gl::UseProgram(self.programs.crop);
             gl::BindTexture(gl::TEXTURE_2D, wallpaper);
-            gl::Uniform4f(self.source_uv, uv.x, uv.y, uv.w, uv.h);
+            gl::Uniform4f(self.programs.source_uv, uv.x, uv.y, uv.w, uv.h);
             // Each work texel covers `reduction` glass pixels; hand the crop
             // shader that half footprint so it can box-filter the whole area.
             let footprint = if approximate {
@@ -272,7 +308,7 @@ impl Glass {
                 0.0
             };
             gl::Uniform2f(
-                self.sample_footprint,
+                self.programs.sample_footprint,
                 footprint / p.size.x,
                 footprint / p.size.y,
             );
@@ -281,9 +317,12 @@ impl Glass {
                 gl::BindTexture(gl::TEXTURE_2D, previous.texture);
                 gl::ActiveTexture(gl::TEXTURE0);
                 let uv = previous.source;
-                gl::Uniform4f(self.previous_uv, uv.x, uv.y, uv.w, uv.h);
+                gl::Uniform4f(self.programs.previous_uv, uv.x, uv.y, uv.w, uv.h);
             }
-            gl::Uniform1f(self.previous_opacity, p.previous.map_or(0.0, |p| p.opacity));
+            gl::Uniform1f(
+                self.programs.previous_opacity,
+                p.previous.map_or(0.0, |p| p.opacity),
+            );
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
         }
         if !approximate {
@@ -291,19 +330,21 @@ impl Glass {
             if !self.temp.bind(work) {
                 return false;
             }
-            self.blur_pass(self.slice.texture, 1.0 / w, 0.0, sigma * w / p.size.x);
+            self.horizontal.update(sigma * w / p.size.x);
+            self.blur_pass(self.slice.texture, 1.0 / w, 0.0, &self.horizontal);
             if !self.slice.bind(work) {
                 return false;
             }
-            self.blur_pass(self.temp.texture, 0.0, 1.0 / h, sigma * h / p.size.y);
+            self.vertical.update(sigma * h / p.size.y);
+            self.blur_pass(self.temp.texture, 0.0, 1.0 / h, &self.vertical);
         }
         true
     }
 
     pub fn update(&mut self, wallpaper: u32, mut p: GlassParams) -> bool {
         p.blur_mode = match p.blur_mode {
-            BlurMode::Advanced if self.lens_enabled >= 0 => BlurMode::Advanced,
-            BlurMode::Normal | BlurMode::Advanced if self.blur != 0 => BlurMode::Normal,
+            BlurMode::Advanced if self.programs.lens_enabled >= 0 => BlurMode::Advanced,
+            BlurMode::Normal | BlurMode::Advanced if self.programs.blur != 0 => BlurMode::Normal,
             _ => BlurMode::Approximate,
         };
         if self.last == Some(p) {
@@ -320,11 +361,10 @@ impl Glass {
         });
         unsafe {
             gl::Disable(gl::BLEND);
-            gl::BindFramebuffer(gl::FRAMEBUFFER, self.framebuffer);
         }
         let resolution = Size {
-            width: p.buffer.width.min(self.max_texture),
-            height: p.buffer.height.min(self.max_texture),
+            width: p.buffer.width.min(self.programs.max_texture),
+            height: p.buffer.height.min(self.programs.max_texture),
         };
         let ok = (!new_slice || self.crop(wallpaper, p)) && self.output.bind(resolution);
         unsafe {
@@ -334,14 +374,14 @@ impl Glass {
                 } else {
                     p.size.y * spec::FOCUS_Y
                 };
-                gl::UseProgram(self.surface);
+                gl::UseProgram(self.programs.surface);
                 gl::BindTexture(gl::TEXTURE_2D, self.slice.texture);
-                gl::Uniform2f(self.size, p.size.x, p.size.y);
-                gl::Uniform1f(self.focus, p.focus_x);
-                gl::Uniform1f(self.dim, p.dim);
-                gl::Uniform1f(self.focus_y, focus_y);
-                gl::Uniform2f(self.light, p.focus_alpha, p.press);
-                gl::Uniform1f(self.radius, p.radius);
+                gl::Uniform2f(self.programs.size, p.size.x, p.size.y);
+                gl::Uniform1f(self.programs.focus, p.focus_x);
+                gl::Uniform1f(self.programs.dim, p.dim);
+                gl::Uniform1f(self.programs.focus_y, focus_y);
+                gl::Uniform2f(self.programs.light, p.focus_alpha, p.press);
+                gl::Uniform1f(self.programs.radius, p.radius);
                 // Keep the lens a thin edge band on small surfaces such as the
                 // top bar pills; large panels use the full theme distances.
                 let refraction = spec::LENS_HEIGHT_DP * p.density;
@@ -352,9 +392,9 @@ impl Glass {
                 } else {
                     0.0
                 };
-                gl::Uniform1f(self.height, height);
-                gl::Uniform1f(self.amount, amount);
-                gl::Uniform1i(self.lens_enabled, lens.into());
+                gl::Uniform1f(self.programs.height, height);
+                gl::Uniform1f(self.programs.amount, amount);
+                gl::Uniform1i(self.programs.lens_enabled, lens.into());
                 gl::DrawArrays(gl::TRIANGLES, 0, 3);
             }
             gl::BindFramebuffer(gl::FRAMEBUFFER, 0);

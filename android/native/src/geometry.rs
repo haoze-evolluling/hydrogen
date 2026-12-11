@@ -236,19 +236,21 @@ pub fn smooth_rect(rect: Rect, radius: f32, smoothing: f32) -> Vec<Edge> {
         let len = delta.length();
         Point::new(delta.y / len, -delta.x / len)
     };
-    let count = points.len();
-    if count < 3 {
+    if points.len() < 3 {
         return Vec::new();
     }
+    let mut incoming = normal(points[0] - points[points.len() - 1]);
     points
         .iter()
-        .enumerate()
-        .map(|(i, &point)| {
-            let n1 = normal(point - points[(i + count - 1) % count]);
-            let n2 = normal(points[(i + 1) % count] - point);
+        .zip(points.iter().skip(1).chain(&points[..1]))
+        .map(|(&point, &next)| {
+            let outgoing = normal(next - point);
+            let miter = (incoming + outgoing)
+                * (1.0 / (1.0 + incoming.x * outgoing.x + incoming.y * outgoing.y));
+            incoming = outgoing;
             Edge {
                 point,
-                normal: (n1 + n2) * (1.0 / (1.0 + n1.x * n2.x + n1.y * n2.y)),
+                normal: miter,
             }
         })
         .collect()

@@ -118,11 +118,9 @@ impl Tile {
     }
 }
 
-#[derive(Default)]
-pub struct TilePainter {
-    program: u32,
-    framebuffer: u32,
-    shadow: u32,
+#[derive(Clone, Copy, Default)]
+pub struct TileProgram {
+    id: u32,
     kind: i32,
     size: i32,
     motion: i32,
@@ -130,6 +128,13 @@ pub struct TilePainter {
     has_back: i32,
     has_fore: i32,
     fore_at: i32,
+}
+
+#[derive(Default)]
+pub struct TilePainter {
+    program: TileProgram,
+    framebuffer: u32,
+    shadow: u32,
     shadow_size: Size,
     shadow_density: f32,
     shadow_pad: i32,
@@ -185,30 +190,39 @@ fn tile_defines() -> String {
     defines
 }
 
-impl TilePainter {
-    pub fn init(&mut self) -> bool {
-        let Some(program) = shader::program(
+impl TileProgram {
+    pub fn create() -> Option<Self> {
+        let id = shader::program(
             "Dock tile",
             shader::PANEL_VERTEX,
             include_str!("shaders/tile.frag"),
             &tile_defines(),
-        ) else {
-            return false;
-        };
-        self.program = program;
+        )?;
         unsafe {
-            gl::UseProgram(program);
-            gl::Uniform1i(shader::uniform(program, c"fore"), 1);
-            gl::GenFramebuffers(1, &mut self.framebuffer);
+            gl::UseProgram(id);
+            gl::Uniform1i(shader::uniform(id, c"fore"), 1);
         }
-        self.kind = shader::uniform(program, c"kind");
-        self.size = shader::uniform(program, c"size");
-        self.motion = shader::uniform(program, c"motion");
-        self.density = shader::uniform(program, c"density");
-        self.has_back = shader::uniform(program, c"hasBack");
-        self.has_fore = shader::uniform(program, c"hasFore");
-        self.fore_at = shader::uniform(program, c"foreAt");
-        true
+        Some(Self {
+            id,
+            kind: shader::uniform(id, c"kind"),
+            size: shader::uniform(id, c"size"),
+            motion: shader::uniform(id, c"motion"),
+            density: shader::uniform(id, c"density"),
+            has_back: shader::uniform(id, c"hasBack"),
+            has_fore: shader::uniform(id, c"hasFore"),
+            fore_at: shader::uniform(id, c"foreAt"),
+        })
+    }
+}
+
+impl TilePainter {
+    pub fn new(program: TileProgram) -> Self {
+        let mut painter = Self {
+            program,
+            ..Self::default()
+        };
+        unsafe { gl::GenFramebuffers(1, &mut painter.framebuffer) };
+        painter
     }
 
     fn bake_face(
@@ -270,14 +284,14 @@ impl TilePainter {
             }
             gl::Viewport(0, 0, ww, hh);
             gl::Disable(gl::BLEND);
-            gl::UseProgram(self.program);
-            gl::Uniform1i(self.kind, tile.kind as i32);
-            gl::Uniform2f(self.size, w, h);
-            gl::Uniform2f(self.motion, tile.lift.value, tile.lean.value);
-            gl::Uniform1f(self.density, density);
-            gl::Uniform1i(self.has_back, (tile.back != 0).into());
-            gl::Uniform1i(self.has_fore, (fore != 0).into());
-            gl::Uniform4f(self.fore_at, at.x, at.y, at.w, at.h);
+            gl::UseProgram(self.program.id);
+            gl::Uniform1i(self.program.kind, tile.kind as i32);
+            gl::Uniform2f(self.program.size, w, h);
+            gl::Uniform2f(self.program.motion, tile.lift.value, tile.lean.value);
+            gl::Uniform1f(self.program.density, density);
+            gl::Uniform1i(self.program.has_back, (tile.back != 0).into());
+            gl::Uniform1i(self.program.has_fore, (fore != 0).into());
+            gl::Uniform4f(self.program.fore_at, at.x, at.y, at.w, at.h);
             gl::BindTexture(gl::TEXTURE_2D, tile.back);
             gl::ActiveTexture(gl::TEXTURE1);
             gl::BindTexture(gl::TEXTURE_2D, fore);

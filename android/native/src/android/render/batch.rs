@@ -94,6 +94,7 @@ pub struct Batch {
     program: u32,
     vao: u32,
     buffer: u32,
+    has_storage: bool,
     white: u32,
     viewport: i32,
     crop: i32,
@@ -255,14 +256,21 @@ impl Batch {
         outside: f32,
         vertex: impl Fn(Point, bool) -> Vertex,
     ) {
-        for (i, a) in outline.iter().enumerate() {
-            let b = &outline[(i + 1) % outline.len()];
-            self.quad(
-                vertex(a.point + shift + a.normal * inside, false),
-                vertex(b.point + shift + b.normal * inside, false),
-                vertex(b.point + shift + b.normal * outside, true),
-                vertex(a.point + shift + a.normal * outside, true),
-            );
+        let Some((first, rest)) = outline.split_first() else {
+            return;
+        };
+        let pair = |edge: &Edge| {
+            let point = edge.point + shift;
+            (
+                vertex(point + edge.normal * inside, false),
+                vertex(point + edge.normal * outside, true),
+            )
+        };
+        let first_pair = pair(first);
+        let mut previous = first_pair;
+        for next in rest.iter().map(pair).chain([first_pair]) {
+            self.quad(previous.0, next.0, next.1, previous.1);
+            previous = next;
         }
     }
 
@@ -277,9 +285,9 @@ impl Batch {
         paint: impl Fn(Point) -> Color,
         texture: u32,
     ) {
-        if outline.is_empty() {
+        let Some((first, rest)) = outline.split_first() else {
             return;
-        }
+        };
         self.use_texture(texture);
         let vertex = |p: Point, fade| Vertex {
             pos: p,
@@ -290,13 +298,12 @@ impl Batch {
             Point::new(bounds.x + bounds.w / 2.0, bounds.y + bounds.h / 2.0),
             false,
         );
-        for (i, a) in outline.iter().enumerate() {
-            let b = &outline[(i + 1) % outline.len()];
-            self.vertices.extend_from_slice(&[
-                center,
-                vertex(a.point - a.normal * 0.5, false),
-                vertex(b.point - b.normal * 0.5, false),
-            ]);
+        let inner = |edge: &Edge| vertex(edge.point - edge.normal * 0.5, false);
+        let first_vertex = inner(first);
+        let mut previous = first_vertex;
+        for next in rest.iter().map(inner).chain([first_vertex]) {
+            self.vertices.extend_from_slice(&[center, previous, next]);
+            previous = next;
         }
         self.strip(outline, Point::default(), -0.5, 0.5, vertex);
     }
@@ -329,6 +336,9 @@ impl Batch {
         lean: f32,
         camera: f32,
     ) {
+        if lean == 0.0 && scale == Point::new(1.0, 1.0) && shift == Point::default() {
+            return;
+        }
         let radians = lean * 0.017453293;
         let (sine, cosine) = (radians.sin(), radians.cos());
         for vertex in &mut self.vertices[first..] {
@@ -366,6 +376,10 @@ impl Batch {
         if let Some(last) = self.runs.last_mut() {
             last.count = self.vertices.len() as i32 - last.first;
         }
+        if self.vertices.is_empty() && !self.has_storage {
+            return;
+        }
+        self.has_storage = !self.vertices.is_empty();
         unsafe {
             gl::BindBuffer(gl::ARRAY_BUFFER, self.buffer);
             gl::BufferData(
