@@ -9,6 +9,7 @@ const INDEX: &str = "launcher-apps.json";
 const INFO: &str = "android.intent.category.INFO";
 const LAUNCHER: &str = "android.intent.category.LAUNCHER";
 const LEANBACK: &str = "android.intent.category.LEANBACK_LAUNCHER";
+const ACTIVITY_FRAME_CAPACITY: i32 = 24;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Row {
@@ -39,7 +40,7 @@ fn each_activity(
 ) -> Result<()> {
     let items = platform::activities(env, android, category)?;
     for i in 0..env.get_array_length(&items)? {
-        env.with_local_frame(24, |env| {
+        env.with_local_frame(ACTIVITY_FRAME_CAPACITY, |env| {
             let resolved = env.get_object_array_element(&items, i)?;
             let activity = env
                 .get_field(
@@ -122,22 +123,23 @@ pub fn load(
         .collect();
 
     let mut info_activities = HashMap::new();
+    let mut info_order = Vec::new();
     each_activity(env, android, INFO, |env, package, activity| {
-        if let std::collections::hash_map::Entry::Vacant(entry) = info_activities.entry(package) {
-            entry.insert(env.new_global_ref(activity)?);
+        if package != own
+            && let std::collections::hash_map::Entry::Vacant(entry) = info_activities.entry(package)
+        {
+            let activity = env.new_global_ref(activity)?;
+            info_order.push(entry.key().clone());
+            entry.insert(activity);
         }
         Ok(())
     })?;
 
     let mut changed = refresh;
-    let mut found = HashSet::new();
     let mut apps = Vec::new();
-    for category in [LAUNCHER, LEANBACK] {
-        each_activity(env, android, category, |env, package, activity| {
-            if package == own || !found.insert(package.clone()) {
-                return Ok(());
-            }
-            let scanned_info = app_info(env, &activity)?;
+    let mut add_app =
+        |env: &mut JNIEnv<'_>, package: String, activity: &JObject<'_>, category: &'static str| {
+            let scanned_info = app_info(env, activity)?;
             let revision = revision(env, android, &scanned_info)?;
             let cached = rows
                 .get(package.as_str())
@@ -149,13 +151,14 @@ pub fn load(
                     platform::label(env, android, &scanned_info)?.unwrap_or_else(|| package.clone())
                 }
             };
-            let (launch_activity, launch_category, launch_info) =
-                if let Some(front) = info_activities.get(&package) {
-                    let front = front.as_obj();
-                    (front, INFO, app_info(env, front)?)
-                } else {
-                    (&activity, category, scanned_info)
-                };
+            let (launch_activity, launch_category, launch_info) = if category != INFO
+                && let Some(front) = info_activities.get(&package)
+            {
+                let front = front.as_obj();
+                (front, INFO, app_info(env, front)?)
+            } else {
+                (activity, category, scanned_info)
+            };
             let system = env.get_field(&launch_info, "flags", "I")?.i()? & 1 != 0;
             changed |= cached.is_none_or(|row| row.system != system);
             let activity = text_field(env, launch_activity, "name")?;
@@ -171,7 +174,25 @@ pub fn load(
                 category: launch_category,
                 info: env.new_global_ref(launch_info)?,
             });
-            Ok(())
+            Ok::<(), Box<dyn std::error::Error>>(())
+        };
+
+    let mut found = HashSet::new();
+    for category in [LAUNCHER, LEANBACK] {
+        each_activity(env, android, category, |env, package, activity| {
+            if package == own || !found.insert(package.clone()) {
+                return Ok(());
+            }
+            add_app(env, package, &activity, category)
+        })?;
+    }
+    for package in info_order {
+        if found.contains(&package) {
+            continue;
+        }
+        let activity = info_activities[&package].as_obj();
+        env.with_local_frame(ACTIVITY_FRAME_CAPACITY, |env| {
+            add_app(env, package, activity, INFO)
         })?;
     }
 

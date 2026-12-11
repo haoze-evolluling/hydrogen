@@ -1,6 +1,8 @@
 package com.hydrogen.launcher.data
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -44,6 +46,27 @@ class NativeDataTest {
 
             val refreshed = AppRepository.load(context, width, resources, refresh = true)
             assertEquals(scanned.associate { it.packageName to it.label }, refreshed.associate { it.packageName to it.label })
+        }
+    }
+
+    @Test
+    fun catalogueIncludesAppsWithOnlyAnInfoEntry() = runBlocking {
+        sandbox().use { context ->
+            val fixture = ComponentName(InstrumentationRegistry.getInstrumentation().context, InfoOnlyActivity::class.java)
+            val android = AndroidData(context)
+            assertTrue(android.query(Intent.CATEGORY_INFO).any { it.activityInfo?.name == fixture.className })
+            for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
+                assertFalse(android.query(category).any { it.activityInfo?.packageName == fixture.packageName })
+            }
+
+            for (refresh in listOf(true, false)) {
+                val apps = AppRepository.load(context, 240, "info-only", refresh)
+                val matching = apps.filter { it.packageName == fixture.packageName }
+                assertEquals("Expected one app for the INFO-only package", 1, matching.size)
+                val intent = matching.single().launchIntent
+                assertEquals(fixture, intent.component)
+                assertEquals(setOf(Intent.CATEGORY_INFO), intent.categories)
+            }
         }
     }
 
@@ -164,3 +187,5 @@ class NativeDataTest {
 
     private fun sandbox(): Sandbox = Sandbox(InstrumentationRegistry.getInstrumentation().targetContext)
 }
+
+class InfoOnlyActivity : Activity()
