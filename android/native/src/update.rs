@@ -61,12 +61,9 @@ fn select_apk(assets: &Value) -> Option<&Value> {
 }
 
 pub fn parse_latest(payload: &str, current: &str) -> ReleaseLookup {
-    let Ok(release) = serde_json::from_str::<Value>(payload) else {
+    let Ok(release @ Value::Object(_)) = serde_json::from_str(payload) else {
         return ReleaseLookup::Failed("版本信息解析失败");
     };
-    if !release.is_object() {
-        return ReleaseLookup::Failed("版本信息解析失败");
-    }
     let tag = opt_string(&release, "tag_name");
     let tag = tag.trim();
     if tag.is_empty() {
