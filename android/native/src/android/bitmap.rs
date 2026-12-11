@@ -75,11 +75,11 @@ pub(super) fn alpha_bounds(
 ) -> Option<[i32; 4]> {
     with_rgba(env, bitmap, |width, height, stride, rgba| {
         let mut bounds = [width as i32, height as i32, 0, 0];
+        let matches = |&[_, _, _, alpha]: &[u8; 4]| i32::from(alpha) > threshold;
         for (y, row) in rgba.chunks_exact(stride).enumerate() {
-            let mut pixels = row[..width * 4].chunks_exact(4);
-            let matches = |pixel: &[u8]| i32::from(pixel[3]) > threshold;
-            if let Some(left) = pixels.clone().position(matches) {
-                let right = pixels.rposition(matches).unwrap_or(left) + 1;
+            let (pixels, _) = row[..width * 4].as_chunks::<4>();
+            if let Some(left) = pixels.iter().position(matches) {
+                let right = pixels.iter().rposition(matches).unwrap_or(left) + 1;
                 bounds[0] = bounds[0].min(left as i32);
                 bounds[1] = bounds[1].min(y as i32);
                 bounds[2] = bounds[2].max(right as i32);
