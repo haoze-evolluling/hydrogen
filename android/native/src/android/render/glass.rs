@@ -111,7 +111,7 @@ pub struct Glass {
 }
 
 impl Glass {
-    pub fn init(&mut self, sdk: i32) -> bool {
+    pub fn init(&mut self, sdk: i32, label: &str) -> bool {
         let vertex = shader::PANEL_VERTEX;
         let Some(crop) = shader::program("wallpaper slice", vertex, CROP, "") else {
             return false;
@@ -162,7 +162,7 @@ impl Glass {
         } else {
             "approximate blur"
         };
-        shader::log(false, &format!("Dock glass: {tier}"));
+        shader::log(false, &format!("Glass {label}: {tier}"));
         true
     }
 
@@ -286,8 +286,12 @@ impl Glass {
                 gl::Uniform1f(self.focus_y, focus_y);
                 gl::Uniform2f(self.light, p.focus_alpha, p.press);
                 gl::Uniform1f(self.radius, p.radius);
-                gl::Uniform1f(self.height, 22.0 * p.density);
-                gl::Uniform1f(self.amount, -16.0 * p.density);
+                // Keep the lens a thin edge band on small surfaces such as the
+                // top bar pills; large panels stay at the full 22 dp / 16 dp.
+                let refraction = 22.0 * p.density;
+                let height = refraction.min(p.size.y * 0.30);
+                gl::Uniform1f(self.height, height);
+                gl::Uniform1f(self.amount, -16.0 * p.density * (height / refraction));
                 gl::Uniform1i(
                     self.lens_enabled,
                     (p.blur_mode == BlurMode::Advanced).into(),

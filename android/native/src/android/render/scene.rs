@@ -2,6 +2,7 @@ mod dock;
 mod input;
 mod pages;
 mod settings;
+mod topbar;
 mod wallpaper;
 
 use super::{
@@ -121,6 +122,7 @@ pub struct Scene {
     glass: Glass,
     overlay_glass: Glass,
     parent_glass: Glass,
+    top_glass: [Glass; 2],
     tile_painter: TilePainter,
     grid_painter: TilePainter,
     tiles: Vec<Tile>,
@@ -192,6 +194,7 @@ impl Default for Scene {
             glass: Glass::default(),
             overlay_glass: Glass::default(),
             parent_glass: Glass::default(),
+            top_glass: [Glass::default(), Glass::default()],
             tile_painter: TilePainter::default(),
             grid_painter: TilePainter::default(),
             tiles: Vec::new(),
@@ -255,7 +258,14 @@ fn shadow(batch: &mut Batch, mut bounds: Rect, radius: f32, drop: f32, spread: f
     );
 }
 
-fn rim(batch: &mut Batch, r: Rect, path: &[Edge], density: f32, press: f32, opacity: f32) {
+pub(super) fn rim(
+    batch: &mut Batch,
+    r: Rect,
+    path: &[Edge],
+    density: f32,
+    press: f32,
+    opacity: f32,
+) {
     // Split vertical edges at the two internal gradient stops.
     let mut expanded = Vec::new();
     for (i, &a) in path.iter().enumerate() {
@@ -337,6 +347,7 @@ impl Scene {
         self.glass = Glass::default();
         self.overlay_glass = Glass::default();
         self.parent_glass = Glass::default();
+        self.top_glass = [Glass::default(), Glass::default()];
         self.card_transition = None;
         self.dock_transition = None;
         self.deferred_settings_input = None;
@@ -369,9 +380,11 @@ impl Scene {
                 return false;
             }
         }
-        self.glass.init(sdk)
-            && self.overlay_glass.init(sdk)
-            && self.parent_glass.init(sdk)
+        self.glass.init(sdk, "dock")
+            && self.overlay_glass.init(sdk, "overlay")
+            && self.parent_glass.init(sdk, "parent")
+            && self.top_glass[0].init(sdk, "top clock")
+            && self.top_glass[1].init(sdk, "top settings")
             && self.tile_painter.init()
             && self.grid_painter.init()
     }
@@ -551,6 +564,7 @@ impl Scene {
                 &self.clock,
                 self.top_scale.map(|s| s.value),
                 self.top_ring.map(|s| s.value),
+                [self.top_glass[0].texture(), self.top_glass[1].texture()],
             );
             chrome::default_hint(&mut self.chrome, text, &mut self.layout, self.hint.value);
             if !self.tiles.is_empty() && !self.record_dock(text, now) {
@@ -636,6 +650,9 @@ impl Scene {
         }
         rebuild |= self.dirty;
         let show_home = library < 1.0 && self.ambient_alpha.value < 1.0;
+        if !self.prepare_top_glass(text, show_home, blur_mode) {
+            return false;
+        }
         let dock_opacity = self.dock_opacity();
         if show_home
             && !self.tiles.is_empty()

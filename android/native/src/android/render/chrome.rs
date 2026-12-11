@@ -1,6 +1,7 @@
 use super::anim::fast_out_slow_in;
-use super::batch::{Batch, Color, sample};
+use super::batch::{Batch, Color};
 use super::home::{Millis, Row, Target};
+use super::scene::rim;
 use super::text::{TextPainter, TextStyle};
 use crate::geometry::{Edge, Point, Rect, Size, smooth_rect};
 
@@ -49,6 +50,7 @@ const PERIODS: [(&str, [&str; 3]); 5] = [
 
 const REMOTE_HINT: &str = "按 OK 浏览应用 · 菜单键调整设置";
 pub const DEFAULT_HINT: &str = "未设为默认桌面 · 按菜单键设置";
+pub const CLOCK_LABEL: TextStyle = TextStyle::new(15.0, 500, 0.2).shadow(1).alpha(0.96);
 
 pub fn contains(rect: Rect, x: f32, y: f32) -> bool {
     x >= rect.x && x < rect.right() && y >= rect.y && y < rect.bottom()
@@ -384,6 +386,20 @@ impl Greeting {
     }
 }
 
+pub fn top_bar_rects(l: &Layout, label_width: f32) -> [Rect; 2] {
+    let h = l.px(42.0);
+    let y = l.px(26.0);
+    let end = l.viewport.width as f32 - l.px(56.0);
+    let w = 2.0 * l.px(18.0) + l.px(18.0) + l.px(10.0) + label_width;
+    let mut clock = Rect::new(end - h - l.px(14.0) - w, y, w, h);
+    let mut badge = Rect::new(end - h, y, h, h);
+    if l.rtl {
+        badge.x = l.viewport.width as f32 - end;
+        clock.x = badge.x + h + l.px(14.0);
+    }
+    [clock, badge]
+}
+
 pub fn top_bar(
     batch: &mut Batch,
     text: &mut TextPainter<'_, '_>,
@@ -391,50 +407,23 @@ pub fn top_bar(
     clock: &ClockText,
     scale: [f32; 2],
     ring: [f32; 2],
+    glass: [u32; 2],
 ) {
-    let label = text.get(&clock.top, TextStyle::new(15.0, 500, 0.2).alpha(0.96));
-    let h = l.px(42.0);
-    let y = l.px(26.0);
-    let end = l.viewport.width as f32 - l.px(56.0);
-    let w = 2.0 * l.px(18.0) + l.px(18.0) + l.px(10.0) + label.w;
-    l.badge = Rect::new(end - h, y, h, h);
-    l.clock = Rect::new(end - h - l.px(14.0) - w, y, w, h);
-    if l.rtl {
-        l.badge.x = l.viewport.width as f32 - end;
-        l.clock.x = l.badge.x + h + l.px(14.0);
-    }
-    for (i, r) in [l.clock, l.badge].into_iter().enumerate() {
+    let label = text.get(&clock.top, CLOCK_LABEL);
+    let [clock_bounds, badge_bounds] = top_bar_rects(l, label.w);
+    l.clock = clock_bounds;
+    l.badge = badge_bounds;
+    for (i, r) in [clock_bounds, badge_bounds].into_iter().enumerate() {
         let start = batch.mark();
-        let path = smooth_rect(r, h / 2.0, 0.0);
-        batch.paint_shape(
-            r,
-            &path,
-            |p| {
-                if i == 0 {
-                    return Color::rgb(0x06222e, 0.62 - 0.18 * (p.y - r.y) / r.h);
-                }
-                sample(
-                    &[
-                        (0.0, Color::rgb(0xa79bff, 1.0)),
-                        (1.0, Color::rgb(0x4b3fb8, 1.0)),
-                    ],
-                    ((p.x - r.x) + (p.y - r.y)) / (2.0 * r.w),
-                )
-            },
-            0,
-        );
-        border(
-            batch,
-            &path,
-            l.density,
-            Color::rgb(0xffffff, if i == 1 { 0.34 } else { 0.26 }),
-        );
+        let path = smooth_rect(r, r.h / 2.0, 0.0);
+        batch.shape(r, &path, Color::rgb(0xffffff, 1.0), glass[i]);
+        rim(batch, r, &path, l.density, 0.0, 1.0);
         if ring[i] > 0.01 {
             border(batch, &path, 3.0 * l.density, Color::rgb(0xffffff, ring[i]));
         }
-        let center = Point::new(r.x + r.w / 2.0, y + h / 2.0);
+        let center = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
         if i == 1 {
-            sliders(batch, center.x, center.y, (h * 0.52).round());
+            sliders(batch, center.x, center.y, (r.h * 0.52).round());
         } else {
             let radius = l.px(18.0) / 2.0;
             let cx = if l.rtl {
@@ -489,7 +478,7 @@ pub fn top_bar(
                 } else {
                     cx + radius + l.px(10.0)
                 },
-                y + (h - label.h) / 2.0,
+                r.y + (r.h - label.h) / 2.0,
                 1.0,
                 1.0,
             );

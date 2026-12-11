@@ -34,6 +34,9 @@ impl Scene {
         self.glass.invalidate();
         self.overlay_glass.invalidate();
         self.parent_glass.invalidate();
+        for glass in &mut self.top_glass {
+            glass.invalidate();
+        }
         self.dirty = true;
     }
 

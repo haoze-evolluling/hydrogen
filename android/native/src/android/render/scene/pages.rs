@@ -23,6 +23,7 @@ fn header(
     g: &Grid,
     title: &str,
     clock: &ClockText,
+    glass: [u32; 2],
 ) {
     let img = t.get(
         title,
@@ -65,7 +66,7 @@ fn header(
         1.0,
     );
     if !g.picker {
-        top_bar(b, t, &mut { *l }, clock, [1.0; 2], [0.0; 2]);
+        top_bar(b, t, &mut { *l }, clock, [1.0; 2], [0.0; 2], glass);
     }
 }
 
@@ -224,6 +225,7 @@ impl Scene {
         ] {
             b.clear();
         }
+        let top_glass = [self.top_glass[0].texture(), self.top_glass[1].texture()];
         let l = &self.layout;
         if self.library > 0.0 || self.library_visible() {
             header(
@@ -233,6 +235,7 @@ impl Scene {
                 &self.library_grid,
                 "应用",
                 &self.clock,
+                top_glass,
             );
             if self.library_grid.loaded && self.library_grid.items.is_empty() {
                 t.flags = 48;
@@ -300,7 +303,7 @@ impl Scene {
                     (1.0, Color::rgb(SCRIM, 0.50)),
                 ],
             );
-            header(b, t, l, &self.picker_grid, title, &self.clock);
+            header(b, t, l, &self.picker_grid, title, &self.clock, top_glass);
             t.flags = 16;
             if !self
                 .picker_grid
