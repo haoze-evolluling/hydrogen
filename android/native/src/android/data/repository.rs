@@ -38,6 +38,46 @@ struct Entry {
 }
 
 impl ArtJob<'_> {
+    fn load_entry(
+        &self,
+        env: &mut JNIEnv<'_>,
+        index: usize,
+        app: &catalog::App,
+    ) -> Result<Option<Entry>> {
+        let path = cache::path(
+            self.directory,
+            &app.row.package,
+            &app.row.revision,
+            self.width,
+            self.resources,
+        );
+        if let Some(tile) = cache::lookup(&mut Canvas::new(env, &self.graphics), &path) {
+            return Ok(Some(Entry {
+                index,
+                tile,
+                created: None,
+            }));
+        }
+        let Some(tile) = painter::build(
+            env,
+            self.android.as_obj(),
+            &self.graphics,
+            app.info.as_obj(),
+            &app.row.package,
+            self.width,
+        )?
+        else {
+            return Ok(None);
+        };
+        let tile = Arc::new(tile);
+        cache::remember(path.clone(), tile.clone());
+        Ok(Some(Entry {
+            index,
+            tile,
+            created: Some(path),
+        }))
+    }
+
     fn work(&self, env: &mut JNIEnv<'_>) -> Result<Vec<Entry>> {
         let mut results = Vec::new();
         while !interrupted(env, self.caller.as_obj())? {
@@ -45,39 +85,7 @@ impl ArtJob<'_> {
             let Some(app) = self.apps.get(index) else {
                 break;
             };
-            let entry = env.with_local_frame(96, |env| -> Result<Option<Entry>> {
-                let path = cache::path(
-                    self.directory,
-                    &app.row.package,
-                    &app.row.revision,
-                    self.width,
-                    self.resources,
-                );
-                if let Some(tile) = cache::lookup(&mut Canvas::new(env, &self.graphics), &path) {
-                    return Ok(Some(Entry {
-                        index,
-                        tile,
-                        created: None,
-                    }));
-                }
-                let art = painter::build(
-                    env,
-                    self.android.as_obj(),
-                    &self.graphics,
-                    app.info.as_obj(),
-                    &app.row.package,
-                    self.width,
-                )?;
-                Ok(art.map(|tile| {
-                    let tile = Arc::new(tile);
-                    cache::remember(path.clone(), tile.clone());
-                    Entry {
-                        index,
-                        tile,
-                        created: Some(path),
-                    }
-                }))
-            });
+            let entry = env.with_local_frame(96, |env| self.load_entry(env, index, app));
             match entry {
                 Ok(Some(entry)) => results.push(entry),
                 Ok(None) => {}
