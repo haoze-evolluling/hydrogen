@@ -121,9 +121,9 @@ pub fn load(
         .map(|(i, row)| (row.package.as_str(), (i, row)))
         .collect();
 
-    let mut info = HashMap::new();
+    let mut info_activities = HashMap::new();
     each_activity(env, android, INFO, |env, package, activity| {
-        if let std::collections::hash_map::Entry::Vacant(entry) = info.entry(package) {
+        if let std::collections::hash_map::Entry::Vacant(entry) = info_activities.entry(package) {
             entry.insert(env.new_global_ref(activity)?);
         }
         Ok(())
@@ -137,25 +137,28 @@ pub fn load(
             if package == own || !found.insert(package.clone()) {
                 return Ok(());
             }
-            let mut app = app_info(env, &activity)?;
-            let revision = revision(env, android, &app)?;
+            let scanned_info = app_info(env, &activity)?;
+            let revision = revision(env, android, &scanned_info)?;
             let cached = rows
                 .get(package.as_str())
                 .map(|(_, row)| *row)
                 .filter(|row| !refresh && row.revision == revision);
             let label = match cached {
                 Some(row) => row.label.clone(),
-                None => platform::label(env, android, &app)?.unwrap_or_else(|| package.clone()),
+                None => {
+                    platform::label(env, android, &scanned_info)?.unwrap_or_else(|| package.clone())
+                }
             };
-            let (front, category) = if let Some(front) = info.get(&package) {
-                app = app_info(env, front.as_obj())?;
-                (front.as_obj(), INFO)
-            } else {
-                (&activity, category)
-            };
-            let system = env.get_field(&app, "flags", "I")?.i()? & 1 != 0;
+            let (launch_activity, launch_category, launch_info) =
+                if let Some(front) = info_activities.get(&package) {
+                    let front = front.as_obj();
+                    (front, INFO, app_info(env, front)?)
+                } else {
+                    (&activity, category, scanned_info)
+                };
+            let system = env.get_field(&launch_info, "flags", "I")?.i()? & 1 != 0;
             changed |= cached.is_none_or(|row| row.system != system);
-            let activity = text_field(env, front, "name")?;
+            let activity = text_field(env, launch_activity, "name")?;
             let row = Row {
                 package,
                 revision,
@@ -165,8 +168,8 @@ pub fn load(
             apps.push(App {
                 row,
                 activity,
-                category,
-                info: env.new_global_ref(app)?,
+                category: launch_category,
+                info: env.new_global_ref(launch_info)?,
             });
             Ok(())
         })?;
