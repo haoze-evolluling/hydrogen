@@ -56,6 +56,17 @@ fn word(file: &mut impl Read) -> std::io::Result<[u8; 4]> {
     Ok(buf)
 }
 
+fn read_bitmap<'local>(
+    canvas: &mut Canvas<'_, 'local>,
+    reader: &mut impl Read,
+    len: usize,
+) -> Result<Option<JObject<'local>>> {
+    let mut bytes = vec![0; len];
+    reader.read_exact(&mut bytes)?;
+    let bitmap = canvas.decode(&bytes)?;
+    Ok((!bitmap.is_null()).then_some(bitmap))
+}
+
 fn read(canvas: &mut Canvas<'_, '_>, path: &Path) -> Result<Option<Tile>> {
     let file = File::open(path)?;
     let len = file.metadata()?.len();
@@ -69,9 +80,8 @@ fn read(canvas: &mut Canvas<'_, '_>, path: &Path) -> Result<Option<Tile>> {
         return Ok(None);
     }
 
-    let mut placement = [0.0; 4];
-    let mut fore = JObject::null();
-    if foreground_len > 0 {
+    let (fore, placement) = if foreground_len > 0 {
+        let mut placement = [0.0; 4];
         for value in &mut placement {
             *value = f32::from_be_bytes(word(&mut reader)?);
         }
@@ -79,19 +89,18 @@ fn read(canvas: &mut Canvas<'_, '_>, path: &Path) -> Result<Option<Tile>> {
         if !(l >= 0.0 && t >= 0.0 && r <= 1.0 && b <= 1.0 && r > l && b > t) {
             return Ok(None);
         }
-        let mut bytes = vec![0; foreground_len];
-        reader.read_exact(&mut bytes)?;
-        fore = canvas.decode(&bytes)?;
-        if fore.is_null() {
+        let Some(fore) = read_bitmap(canvas, &mut reader, foreground_len)? else {
             return Ok(None);
-        }
-    }
-    let mut bytes = vec![0; len as usize - header - foreground_len];
-    reader.read_exact(&mut bytes)?;
-    let back = canvas.decode(&bytes)?;
-    if back.is_null() {
+        };
+        (fore, placement)
+    } else {
+        (JObject::null(), [0.0; 4])
+    };
+
+    let background_len = len as usize - header - foreground_len;
+    let Some(back) = read_bitmap(canvas, &mut reader, background_len)? else {
         return Ok(None);
-    }
+    };
     let _ = reader.get_ref().set_modified(SystemTime::now());
     Ok(Some(canvas.tile(&back, &fore, placement)?))
 }
