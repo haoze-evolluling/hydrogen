@@ -11,7 +11,7 @@ use crate::android::render::{
     text::{TextPainter, TextStyle},
 };
 use crate::desktop::BlurMode;
-use crate::geometry::{Point, Rect, Size, smooth_rect, wallpaper_source_rect};
+use crate::geometry::{Point, Rect, Size, smooth_rect, wallpaper_region_uv};
 
 const EMPTY_LIBRARY: &str = "应用库为空";
 const PICKER_HINT: &str = "按方向键选择 · OK 放入 Dock · 返回键取消";
@@ -111,8 +111,7 @@ impl Scene {
     ) -> GlassParams {
         let l = &self.layout;
         GlassParams {
-            source: wallpaper_source_rect(self.image, l.viewport, bounds, self.wallpaper_zoom)
-                .uv(self.image),
+            source: wallpaper_region_uv(self.image, l.viewport, bounds, self.wallpaper_zoom),
             previous: self.previous_wallpaper(bounds),
             size: Point::new(bounds.w, bounds.h),
             buffer: Size {

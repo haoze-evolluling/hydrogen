@@ -64,26 +64,6 @@ impl Rect {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct PixelRect {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-}
-
-impl PixelRect {
-    pub fn uv(self, image: Size) -> Rect {
-        let (w, h) = (image.width as f32, image.height as f32);
-        Rect::new(
-            self.x as f32 / w,
-            self.y as f32 / h,
-            self.w as f32 / w,
-            self.h as f32 / h,
-        )
-    }
-}
-
 fn crop_pixels(image: Size, viewport: Size, panel: Rect, zoom: f32) -> Rect {
     if image.width <= 0
         || image.height <= 0
@@ -124,22 +104,6 @@ pub fn wallpaper_region_uv(image: Size, viewport: Size, panel: Rect, zoom: f32) 
     }
     let (w, h) = (image.width as f32, image.height as f32);
     Rect::new(src.x / w, src.y / h, src.w / w, src.h / h)
-}
-
-pub fn wallpaper_source_rect(image: Size, viewport: Size, panel: Rect, zoom: f32) -> PixelRect {
-    let src = crop_pixels(image, viewport, panel, zoom);
-    if src.w <= 0.0 || src.h <= 0.0 {
-        return PixelRect::default();
-    }
-    let round = |v: f32| (v + 0.5).floor() as i32;
-    let x = round(src.x).clamp(0, image.width - 1);
-    let y = round(src.y).clamp(0, image.height - 1);
-    PixelRect {
-        x,
-        y,
-        w: round(src.w).clamp(1, image.width - x),
-        h: round(src.h).clamp(1, image.height - y),
-    }
 }
 
 pub enum PathSegment {

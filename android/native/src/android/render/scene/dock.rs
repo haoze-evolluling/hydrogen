@@ -9,7 +9,7 @@ use crate::android::render::{
     text::{TextPainter, TextStyle},
 };
 use crate::desktop::BlurMode;
-use crate::geometry::{Point, Rect, Size, smooth_rect, wallpaper_region_uv, wallpaper_source_rect};
+use crate::geometry::{Point, Rect, Size, smooth_rect, wallpaper_region_uv};
 
 const DOCK_SMOOTHING: f32 = 0.6;
 
@@ -73,8 +73,7 @@ impl Scene {
             ..p
         };
         GlassParams {
-            source: wallpaper_source_rect(self.image, l.viewport, position, self.wallpaper_zoom)
-                .uv(self.image),
+            source: wallpaper_region_uv(self.image, l.viewport, position, self.wallpaper_zoom),
             previous: self.previous_wallpaper(position),
             size: Point::new(p.w, p.h),
             buffer: Size {
