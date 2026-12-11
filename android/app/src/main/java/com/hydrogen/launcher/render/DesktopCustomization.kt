@@ -40,7 +40,7 @@ internal class DesktopCustomization(
     private class Command(val row: NativeOption, val invoke: () -> Unit)
     private class Screen(val title: String, val rows: List<Command>, val wallpaper: Bitmap? = null,
                          val cover: Bitmap? = null)
-    private class Panel(val screen: () -> Screen, var focus: Int)
+    private class Panel(val screen: () -> Screen, var focus: Int, var replace: Boolean = false)
     private enum class Document { Wallpaper, Cover, Export, Restore }
     private data class Request(val kind: Document, val packageName: String = "", val label: String = "")
 
@@ -117,12 +117,12 @@ internal class DesktopCustomization(
         stack.clear()
         origin = page
         originIndex = index
-        push(focus, screen)
+        push(focus = focus, screen = screen)
     }
 
-    private fun push(focus: Int = 0, screen: () -> Screen) {
+    private fun push(focus: Int = 0, replace: Boolean = false, screen: () -> Screen) {
         ++navigation
-        stack.addLast(Panel(screen, focus))
+        stack.addLast(Panel(screen, focus, replace))
         render()
     }
 
@@ -146,7 +146,9 @@ internal class DesktopCustomization(
             view.route(origin, originIndex)
         } else {
             view.showOptions(NativeOptions(screen.title, screen.rows.map { it.row }, origin == NativePage.Library,
-                screen.wallpaper != null, screen.cover, if (origin == NativePage.Panel) stack.size else 0), panel.focus)
+                screen.wallpaper != null, screen.cover, if (origin == NativePage.Panel) stack.size else 0,
+                panel.replace), panel.focus)
+            panel.replace = false
         }
     }
 
@@ -240,7 +242,7 @@ internal class DesktopCustomization(
             working = false
             if (before == navigation) {
                 stack.removeLastOrNull()
-                result.fold({ image -> previewWallpaper(image, BuiltInWallpaper.Bing) }, { failure ->
+                result.fold({ image -> previewWallpaper(image, BuiltInWallpaper.Bing, replace = true) }, { failure ->
                     Log.w("HydrogenDesktop", "Cannot fetch the Bing wallpaper", failure)
                     message((failure as? BingWallpaper.Failure)?.message ?: "无法获取必应壁纸")
                     render()
@@ -291,19 +293,20 @@ internal class DesktopCustomization(
         }
     }
 
-    private fun previewWallpaper(bitmap: Bitmap, builtIn: BuiltInWallpaper? = null) = push {
-        Screen("壁纸预览", listOf(
-            row("应用壁纸", builtIn?.label.orEmpty()) {
-                save({
-                    if (builtIn == BuiltInWallpaper.Bing) artwork.saveBing(bitmap)
-                    config.copy(wallpaper = builtIn?.id ?: artwork.save(bitmap))
-                }, "壁纸已应用") {
-                    if (it) back()
-                }
-            },
-            row("取消", action = ::back),
-        ), wallpaper = bitmap)
-    }
+    private fun previewWallpaper(bitmap: Bitmap, builtIn: BuiltInWallpaper? = null, replace: Boolean = false) =
+        push(replace = replace) {
+            Screen("壁纸预览", listOf(
+                row("应用壁纸", builtIn?.label.orEmpty()) {
+                    save({
+                        if (builtIn == BuiltInWallpaper.Bing) artwork.saveBing(bitmap)
+                        config.copy(wallpaper = builtIn?.id ?: artwork.save(bitmap))
+                    }, "壁纸已应用") {
+                        if (it) back()
+                    }
+                },
+                row("取消", action = ::back),
+            ), wallpaper = bitmap)
+        }
 
     private fun idleText(value: Int): String = when {
         value == 0 -> "手动开启"

@@ -132,12 +132,7 @@ impl OptionsPanel {
         self.shown = end - first;
         let height = top + preview_height.max(used - gap) + bottom;
         let x = (l.viewport.width as f32 - width) * 0.5;
-        let center_y = (l.viewport.height as f32 - height) * 0.5;
-        let y = if self.wallpaper_preview {
-            l.px(panel::PREFERRED_TOP).min(center_y)
-        } else {
-            center_y
-        };
+        let y = (l.viewport.height as f32 - height) * 0.5;
         self.cover_bounds = Rect::new(
             if l.rtl {
                 x + width - padding - preview_width

@@ -117,7 +117,7 @@ impl Scene {
         }
     }
 
-    pub fn load_options(&mut self, panel: OptionsPanel, landing: i32) {
+    pub fn load_options(&mut self, panel: OptionsPanel, landing: i32, replace: bool) {
         let mut previous = std::mem::replace(&mut self.options, panel);
         let from = previous.settings_depth;
         let to = self.options.settings_depth;
@@ -157,6 +157,16 @@ impl Scene {
                         anchor,
                     ));
                 }
+            } else if replace && page == Page::Options && from == to && previous.cover == 0 {
+                // A screen swapped in place (e.g. the Bing loading row becoming the
+                // preview) morphs from the panel it replaces instead of cutting.
+                self.options.first = 0;
+                let anchor = previous.index.max(0);
+                self.card_transition = Some(CardTransition::new(
+                    PreviousPanel::Options(Box::new(std::mem::take(&mut previous))),
+                    true,
+                    anchor,
+                ));
             } else if from != to {
                 self.settings_scroll.clear();
             }

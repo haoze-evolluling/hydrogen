@@ -202,6 +202,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_options(
     cover: JObject<'_>,
     settings_depth: jint,
     landing: jint,
+    replace: jboolean,
 ) {
     call(&mut env, (), |env| {
         let title = string(env, &title)?;
@@ -224,7 +225,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_options(
         panel.rows = rows;
         panel.cover = shader::upload_bitmap(env, &cover);
         with_scene(|scene| {
-            scene.load_options(panel, landing);
+            scene.load_options(panel, landing, replace != 0);
         });
         Ok(())
     });

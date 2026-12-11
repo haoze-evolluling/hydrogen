@@ -385,6 +385,43 @@ class NativeRendererTest {
     }
 
     @Test
+    fun wallpaperPreviewReplacesTheLoadingPanelAtTheSameCenteredPosition() {
+        val wallpaper = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        try {
+            withRenderer(wallpaper) { text ->
+                var now = 3000L
+                fun frame(elapsed: Long) {
+                    now += elapsed
+                    assertTrue(NativeBridge.frame(text, width, height, 1f, blur, false, now) >= 0)
+                }
+                fun panel() = NativeBridge.accessibilityNodes().first()
+                fun assertCentered(node: HomeNode) =
+                    assertEquals(height.toDouble(), (node.top + node.bottom).toDouble(), 2.0)
+
+                val loading = listOf(NativeOption("正在获取今天的必应壁纸…", "", false))
+                NativeOptions("必应每日壁纸", loading, false, false, null, 1).upload(0)
+                NativeBridge.page(NativePage.Options.ordinal, 0, now)
+                frame(0)
+                frame(400)
+                assertCentered(panel())
+
+                val preview = listOf(NativeOption("应用壁纸", "必应每日壁纸", true), NativeOption("取消", "", true))
+                NativeOptions("壁纸预览", preview, false, true, null, 1, replace = true).upload(0)
+                NativeBridge.page(NativePage.Options.ordinal, 0, now)
+                frame(0)
+                frame(400)
+                assertCentered(panel())
+                val labels = NativeBridge.accessibilityNodes().filter { it.clickable }.map { it.label }
+                assertEquals(2, labels.size)
+                assertTrue(labels[0].startsWith("应用壁纸"))
+                assertEquals("取消", labels[1])
+            }
+        } finally {
+            wallpaper.recycle()
+        }
+    }
+
+    @Test
     fun dockEditorKeepsMeasuredRowsInBoundsWithLargeRtlText() {
         val wallpaper = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         try {

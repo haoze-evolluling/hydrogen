@@ -16,10 +16,11 @@ internal data class NativeOptions(
     val wallpaperPreview: Boolean,
     val cover: Bitmap?,
     val settingsDepth: Int = 0,
+    val replace: Boolean = false,
 ) {
     fun upload(landing: Int = -1) = NativeBridge.options(title, rows.map { it.label }.toTypedArray(),
         rows.map { it.detail }.toTypedArray(), BooleanArray(rows.size) { rows[it].enabled },
-        library, wallpaperPreview, cover, settingsDepth, landing)
+        library, wallpaperPreview, cover, settingsDepth, landing, replace)
 }
 
 @Keep
@@ -53,7 +54,8 @@ internal object NativeBridge {
     external fun wallpaper(wallpaper: Bitmap, crossfade: Boolean): Boolean
     external fun ambient(seconds: Int, dark: Boolean)
     external fun options(title: String, labels: Array<String>, details: Array<String>, enabled: BooleanArray,
-                         library: Boolean, wallpaperPreview: Boolean, cover: Bitmap?, settingsDepth: Int, landing: Int)
+                         library: Boolean, wallpaperPreview: Boolean, cover: Bitmap?, settingsDepth: Int,
+                         landing: Int, replace: Boolean)
     external fun dock(entries: Array<NativeTile>): Boolean
     external fun grid(entries: Array<NativeTile>, picker: Boolean, loaded: Boolean): Boolean
     external fun settings(strings: Array<String>, stage: Int, progress: Float)
