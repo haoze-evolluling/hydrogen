@@ -178,6 +178,11 @@ impl<'local> Painter<'_, 'local> {
         Ok(back)
     }
 
+    fn compose_on_color_tile(&mut self, colors: Colors, fore: &JObject<'_>) -> Result<Tile> {
+        let back = self.color_tile(colors)?;
+        self.compose(&back, fore)
+    }
+
     fn on_tile(&self, [l, t, r, b]: [f32; 4], scale: f32) -> [f32; 4] {
         let (width, height) = (self.width as f32, self.height as f32);
         let aspect = (r - l) / (b - t);
@@ -249,6 +254,19 @@ impl<'local> Painter<'_, 'local> {
         )
     }
 
+    fn transform_logo(
+        &mut self,
+        logo: &Logo<'_>,
+        transform: impl FnOnce(&mut [u32]),
+    ) -> Result<()> {
+        let mut image = self
+            .canvas
+            .pixels(&logo.bitmap, size(self.width, self.height))?;
+        transform(&mut image);
+        self.canvas
+            .replace(&logo.bitmap, image, self.width, self.height)
+    }
+
     fn cut_out(
         &mut self,
         logo: &Logo<'_>,
@@ -264,12 +282,10 @@ impl<'local> Painter<'_, 'local> {
                 blend_argb(colors[0], colors[1], ratio)
             })
             .collect();
-        let mut image = self
-            .canvas
-            .pixels(&logo.bitmap, size(self.width, self.height))?;
-        pixels::remove_plate(&mut image, self.width as usize, &plates, white, near, far);
-        self.canvas
-            .replace(&logo.bitmap, image, self.width, self.height)
+        let width = self.width as usize;
+        self.transform_logo(logo, |image| {
+            pixels::remove_plate(image, width, &plates, white, near, far);
+        })
     }
 
     fn feather(
@@ -301,8 +317,7 @@ impl<'local> Painter<'_, 'local> {
             from_tint(pixels::logo_tint(&self.logo_pixels(logo)?, plate))
         };
         self.cut_out(logo, colors, true, 24, 96)?;
-        let back = self.color_tile(tile)?;
-        self.compose(&back, &logo.bitmap)
+        self.compose_on_color_tile(tile, &logo.bitmap)
     }
 
     fn adaptive(&mut self, fore: &JObject<'_>, back: &JObject<'_>) -> Result<Option<Tile>> {
@@ -497,8 +512,7 @@ impl<'local> Painter<'_, 'local> {
             let edges = self.edge_colors(drawable, true)?.unwrap_or(colors);
             if let Some(logo) = self.place_alpha(drawable, visible, false, 1.0)? {
                 self.cut_out(&logo, edges, white, 96, 160)?;
-                let back = self.color_tile(edges)?;
-                return self.compose(&back, &logo.bitmap);
+                return self.compose_on_color_tile(edges, &logo.bitmap);
             }
         }
         if white && (square || self.edge_colors(drawable, false)?.is_some()) {
@@ -508,14 +522,8 @@ impl<'local> Painter<'_, 'local> {
             if let Some(logo) = self.place(drawable, first, false, 1.0, |canvas, bitmap, n| {
                 Ok(light(&canvas.pixels(bitmap, size(n, n))?, n))
             })? {
-                let mut image = self
-                    .canvas
-                    .pixels(&logo.bitmap, size(self.width, self.height))?;
-                pixels::keep_light(&mut image);
-                self.canvas
-                    .replace(&logo.bitmap, image, self.width, self.height)?;
-                let back = self.color_tile(colors)?;
-                return self.compose(&back, &logo.bitmap);
+                self.transform_logo(&logo, pixels::keep_light)?;
+                return self.compose_on_color_tile(colors, &logo.bitmap);
             }
         }
         if !square
@@ -523,14 +531,8 @@ impl<'local> Painter<'_, 'local> {
             && let Some(logo) = self.place_alpha(drawable, visible, false, 1.0)?
         {
             if white || !pixels::multi_color(&self.logo_pixels(&logo)?, 0) {
-                let mut image = self
-                    .canvas
-                    .pixels(&logo.bitmap, size(self.width, self.height))?;
-                pixels::whiten(&mut image);
-                self.canvas
-                    .replace(&logo.bitmap, image, self.width, self.height)?;
-                let back = self.color_tile(colors)?;
-                return self.compose(&back, &logo.bitmap);
+                self.transform_logo(&logo, pixels::whiten)?;
+                return self.compose_on_color_tile(colors, &logo.bitmap);
             }
             self.canvas.recycle(&logo.bitmap)?;
         }
@@ -551,9 +553,8 @@ impl<'local> Painter<'_, 'local> {
             return self.compose(&back, &logo.bitmap);
         }
         let logo = self.place_alpha(drawable, visible, square, if square { 1.25 } else { 1.0 })?;
-        let back = self.color_tile(colors)?;
         let null = JObject::null();
-        self.compose(&back, logo.as_ref().map_or(&null, |logo| &logo.bitmap))
+        self.compose_on_color_tile(colors, logo.as_ref().map_or(&null, |logo| &logo.bitmap))
     }
 }
 
