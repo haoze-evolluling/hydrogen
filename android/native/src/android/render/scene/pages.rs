@@ -126,7 +126,9 @@ impl Scene {
             focus_alpha: on(quick),
             press: 0.0,
             blur_mode,
-            dim: if quick { 0.58 } else { 0.56 },
+            // Panels cover bright wallpapers, so they wash darker than the
+            // dock to keep white labels readable.
+            dim: if quick { 0.82 } else { 0.80 },
         }
     }
 
