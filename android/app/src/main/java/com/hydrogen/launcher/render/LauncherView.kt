@@ -269,12 +269,19 @@ internal class LauncherView(
             val old = uploaded
             val loaded = snapshot.apps != null
             val sameAvailability = (old?.apps != null) == loaded
-            val ok = (old?.dock === snapshot.dock || NativeBridge.dock(Array(snapshot.dock.size) { NativeTile(snapshot.dock[it]) })) &&
-                ((sameAvailability && old?.library === snapshot.library) ||
-                    NativeBridge.grid(Array(snapshot.library.size) { NativeTile(snapshot.library[it]) }, false, loaded)) &&
-                ((sameAvailability && old?.choices === snapshot.choices) ||
-                    NativeBridge.grid(Array(snapshot.choices.size) { NativeTile(snapshot.choices[it]) }, true, loaded))
-            if (!ok) {
+
+            fun uploadGridIfChanged(entries: List<DockEntry>, previous: List<DockEntry>?, picker: Boolean): Boolean {
+                if (sameAvailability && previous === entries) return true
+                val tiles = Array(entries.size) { NativeTile(entries[it]) }
+                return NativeBridge.grid(tiles, picker, loaded)
+            }
+
+            val dockReady = old?.dock === snapshot.dock ||
+                NativeBridge.dock(Array(snapshot.dock.size) { NativeTile(snapshot.dock[it]) })
+            if (!dockReady ||
+                !uploadGridIfChanged(snapshot.library, old?.library, picker = false) ||
+                !uploadGridIfChanged(snapshot.choices, old?.choices, picker = true)
+            ) {
                 fail()
                 return
             }
