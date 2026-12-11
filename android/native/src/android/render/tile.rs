@@ -11,7 +11,7 @@ use crate::android::theme::{
     motion, typography,
 };
 use crate::geometry::{Point, Rect, Size, smooth_rect};
-use std::ptr;
+use std::{f32::consts::SQRT_2, ptr};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TileKind {
@@ -311,7 +311,7 @@ impl TilePainter {
         let outline = smooth_rect(rect, rect.h * TILE_RADIUS_RATIO, CONTINUOUS_CORNER);
         // Integrate a Gaussian across each row of the continuous outline.
         let cdf: Vec<_> = (-w..=w)
-            .map(|i| 0.5 * (1.0 + unsafe { shader::erff(i as f32 / (sigma * 1.414214)) }))
+            .map(|i| 0.5 * (1.0 + unsafe { shader::erff(i as f32 / (sigma * SQRT_2)) }))
             .collect();
         let mut horizontal = vec![0.0; (w * h) as usize];
         for y in pad..h - pad {
