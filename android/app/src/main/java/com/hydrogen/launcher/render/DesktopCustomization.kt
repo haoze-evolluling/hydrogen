@@ -35,7 +35,8 @@ internal class DesktopCustomization(
     private val view: LauncherView,
     savedState: Bundle?,
     private val apps: () -> LauncherApps?,
-    private val onChanged: () -> Unit,
+    private val onAppsChanged: () -> Unit,
+    private val onSettingsChanged: () -> Unit,
 ) {
     private class Command(val row: NativeOption, val invoke: () -> Unit)
     private class Screen(val title: String, val rows: List<Command>, val wallpaper: Bitmap? = null,
@@ -97,7 +98,7 @@ internal class DesktopCustomization(
     fun launched(app: AppItem) {
         if (recentApps.firstOrNull() == app.packageName) return
         recentApps = store.recordLaunch(app.packageName, recentApps)
-        if (config.recentFirst) onChanged()
+        if (config.recentFirst) onAppsChanged()
     }
 
     fun saveDock(slots: List<DockSlot>, finished: () -> Unit) = save(
@@ -514,9 +515,14 @@ internal class DesktopCustomization(
     }
 
     private fun publish(next: DesktopConfig) {
+        val previous = config
         config = next
         applyAppearance()
-        onChanged()
+        if (previous.docks[previous.scene] != next.docks[next.scene] || previous.hidden != next.hidden ||
+            previous.recentFirst != next.recentFirst || previous.covers != next.covers) {
+            onAppsChanged()
+        }
+        onSettingsChanged()
         refreshWallpaperIfNeeded()
     }
 

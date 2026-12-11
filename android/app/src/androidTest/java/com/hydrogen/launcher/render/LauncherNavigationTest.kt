@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import com.hydrogen.launcher.data.BlurMode
 import com.hydrogen.launcher.data.DockSlot
 import com.hydrogen.launcher.data.LauncherApps
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,8 +53,10 @@ class LauncherNavigationTest {
         }
         repeat(2) { launcher.press(KeyEvent.KEYCODE_DPAD_DOWN) }
         launcher.expectPage(NativePage.Options, BlurMode.Approximate.label)
+        val apps = checkNotNull(launcher.apps)
         launcher.press(KeyEvent.KEYCODE_DPAD_CENTER)
         launcher.expectPage(NativePage.Panel, "模糊效果 类模糊效果")
+        assertSame(apps, launcher.apps)
         launcher.press(KeyEvent.KEYCODE_DPAD_CENTER)
         launcher.expectPage(NativePage.Options, "类模糊效果 当前")
     }

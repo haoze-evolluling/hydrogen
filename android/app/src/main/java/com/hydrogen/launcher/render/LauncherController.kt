@@ -23,7 +23,7 @@ internal class LauncherController(
     private var defaultHome = false
     private var snapshot = NativeSnapshot(null)
     private var catalogue: LauncherApps? = null
-    private val desktop = DesktopCustomization(activity, view, savedState, { catalogue }, ::refreshDesktop)
+    private val desktop = DesktopCustomization(activity, view, savedState, { catalogue }, ::publishApps, ::refreshSettings)
 
     init {
         view.onAction = ::onAction
@@ -34,11 +34,6 @@ internal class LauncherController(
     fun showApps(apps: LauncherApps) {
         catalogue = apps
         publishApps()
-    }
-
-    private fun refreshDesktop() {
-        publishApps()
-        refreshSettings()
     }
 
     private fun publishApps() {
