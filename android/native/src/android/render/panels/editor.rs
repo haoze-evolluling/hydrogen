@@ -1,9 +1,13 @@
-use super::{draw_panel, round_box, text_x};
+use super::{CardSurface, RowText, text_x};
 use crate::android::render::{
-    batch::{Batch, Color},
+    batch::Batch,
     chrome::{Layout, contains},
     home::{LEFT, UP},
-    text::{TextPainter, TextStyle},
+    text::TextPainter,
+};
+use crate::android::theme::{
+    layout::{editor, list, panel},
+    typography,
 };
 use crate::geometry::Rect;
 
@@ -15,8 +19,10 @@ pub struct DockEditor {
     pub index: i32,
     pub slot: i32,
     pub inserting: bool,
-    pub enabled: [bool; 5],
+    pub enabled: [bool; EDITOR_LABELS.len()],
     title: String,
+    title_lines: i32,
+    rows: [Rect; EDITOR_LABELS.len()],
 }
 
 impl DockEditor {
@@ -36,38 +42,60 @@ impl DockEditor {
         }
     }
 
-    pub fn bounds(&self, l: &Layout, t: &mut TextPainter<'_, '_>) -> Rect {
-        let width = l.px(420.0);
-        let h = l.px(354.0)
-            + t.fit(
+    pub fn bounds(&mut self, l: &Layout, t: &mut TextPainter<'_, '_>) -> Rect {
+        let width = l
+            .px(editor::WIDTH)
+            .min((l.viewport.width as f32 - l.px(panel::VIEWPORT_INSET)).max(1.0));
+        let padding = l.px(list::PADDING);
+        let row_width = (width - 2.0 * padding).max(1.0);
+        let gap = l.px(list::ROW_GAP);
+        let heights: [f32; EDITOR_LABELS.len()] = std::array::from_fn(|i| {
+            RowText::fit(t, l, EDITOR_LABELS[i], "", self.enabled[i], row_width).row_height(l)
+        });
+        let rows_height = heights.iter().sum::<f32>() + gap * (EDITOR_LABELS.len() - 1) as f32;
+        let hint = t.fit(HINT, typography::PANEL_HINT, row_width as i32, 1);
+        let before_rows =
+            l.px(list::TITLE_TOP) + l.px(list::TEXT_GAP) + hint.h + l.px(list::SECTION_GAP);
+        let fixed_height = before_rows + rows_height + l.px(list::FOOTER_BOTTOM);
+        let available = l.viewport.height as f32 - fixed_height;
+        let mut lines = editor::MAX_TITLE_LINES;
+        let mut title = t.fit(
+            &self.title,
+            typography::PANEL_TITLE,
+            row_width as i32,
+            lines,
+        );
+        while lines > 1 && title.h > available {
+            lines -= 1;
+            title = t.fit(
                 &self.title,
-                TextStyle::new(18.0, 600, 0.0),
-                l.px(364.0) as i32,
-                8,
-            )
-            .h
-            + t.get(HINT, TextStyle::new(11.0, 400, 0.0)).h;
-        Rect::new(
-            (l.viewport.width as f32 - width) / 2.0,
-            l.px(96.0),
-            width,
-            h,
-        )
+                typography::PANEL_TITLE,
+                row_width as i32,
+                lines,
+            );
+        }
+        self.title_lines = lines;
+        let height = fixed_height + title.h;
+        let x = (l.viewport.width as f32 - width) * 0.5;
+        let y = l
+            .px(panel::PREFERRED_TOP)
+            .min((l.viewport.height as f32 - height).max(0.0));
+        let mut row_y = y + before_rows + title.h;
+        for (row, height) in self.rows.iter_mut().zip(heights) {
+            *row = Rect::new(x + padding, row_y, row_width, height);
+            row_y += height + gap;
+        }
+        Rect::new(x, y, width, height)
     }
 
-    pub fn row(&self, l: &Layout, panel: Rect, at: i32) -> Rect {
-        Rect::new(
-            panel.x + l.px(28.0),
-            panel.bottom() - l.px(306.0) + l.px((at * 58) as f32),
-            l.px(364.0),
-            l.px(50.0),
-        )
+    pub fn row(&self, at: usize) -> Rect {
+        self.rows[at]
     }
 
     pub fn direction(&mut self, code: i32) {
         let delta = if matches!(code, UP | LEFT) { -1 } else { 1 };
         let mut next = self.index + delta;
-        while (0..5).contains(&next) {
+        while (0..EDITOR_LABELS.len() as i32).contains(&next) {
             if self.enabled[next as usize] {
                 self.index = next;
                 break;
@@ -76,66 +104,38 @@ impl DockEditor {
         }
     }
 
-    pub fn hit(&self, x: f32, y: f32, l: &Layout, panel: Rect) -> i32 {
-        (0..5)
-            .find(|&i| contains(self.row(l, panel, i), x, y))
-            .unwrap_or(-1)
+    pub fn hit(&self, x: f32, y: f32) -> i32 {
+        self.rows
+            .iter()
+            .position(|&r| contains(r, x, y))
+            .map_or(-1, |i| i as i32)
     }
 
-    pub fn draw(
-        &self,
-        b: &mut Batch,
-        t: &mut TextPainter<'_, '_>,
-        l: &Layout,
-        p: Rect,
-        glass: u32,
-    ) {
-        draw_panel(b, p, l.px(28.0), l.density, glass);
+    pub fn draw(&self, b: &mut Batch, t: &mut TextPainter<'_, '_>, l: &Layout, p: Rect) {
+        let padding = l.px(list::PADDING);
+        let text_width = (p.w - 2.0 * padding).max(1.0) as i32;
+        let title_top = p.y + l.px(list::TITLE_TOP);
         let title = t.fit(
             &self.title,
-            TextStyle::new(18.0, 600, 0.0).alpha(0.94),
-            l.px(364.0) as i32,
-            8,
+            typography::PANEL_TITLE,
+            text_width,
+            self.title_lines,
         );
-        title.draw(
-            b,
-            text_x(l, p, title, l.px(28.0)),
-            p.y + l.px(24.0),
-            1.0,
-            1.0,
-        );
-        let subtitle = t.get(HINT, TextStyle::new(11.0, 400, 0.0).alpha(0.52));
+        title.draw(b, text_x(l, p, title, padding), title_top, 1.0, 1.0);
+        let subtitle = t.fit(HINT, typography::PANEL_HINT, text_width, 1);
         subtitle.draw(
             b,
-            text_x(l, p, subtitle, l.px(28.0)),
-            p.y + l.px(30.0) + title.h,
+            text_x(l, p, subtitle, padding),
+            title_top + title.h + l.px(list::TEXT_GAP),
             1.0,
             1.0,
         );
         for (i, label) in EDITOR_LABELS.iter().enumerate() {
-            let r = self.row(l, p, i as i32);
-            let selected = i as i32 == self.index;
-            round_box(
-                b,
-                r,
-                l.px(14.0),
-                Color::rgb(0xffffff, if selected { 0.16 } else { 0.05 }),
-                Some((
-                    Color::rgb(0xffffff, if selected { 0.9 } else { 0.1 }),
-                    2.0 * l.density,
-                )),
-            );
-            let image = t.get(
-                label,
-                TextStyle::new(15.0, 500, 0.0).alpha(if self.enabled[i] { 0.92 } else { 0.3 }),
-            );
-            image.draw(
-                b,
-                text_x(l, r, image, l.px(18.0)),
-                r.y + (r.h - image.h) / 2.0,
-                1.0,
-                1.0,
-            );
+            let r = self.row(i);
+            let enabled = self.enabled[i];
+            let card = CardSurface::list(l, r, enabled && i as i32 == self.index);
+            card.draw(b, r, card.radius, 1.0);
+            RowText::fit(t, l, label, "", enabled, r.w).draw(b, l, r);
         }
     }
 }

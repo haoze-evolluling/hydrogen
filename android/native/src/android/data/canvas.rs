@@ -1,4 +1,5 @@
 use super::Result;
+use crate::android::theme::{effects::artwork::CORNER_RATIO, layout::CONTINUOUS_CORNER};
 use crate::android::{bitmap, read_argb, write_argb};
 use crate::geometry::{PathSegment, Point, trace_smooth_rect};
 use crate::pixels::Bounds;
@@ -190,8 +191,8 @@ impl<'env, 'local> Canvas<'env, 'local> {
         trace_smooth_rect(
             Point::new(l, t),
             Point::new(r, b),
-            (r - l) * 0.225,
-            0.6,
+            (r - l) * CORNER_RATIO,
+            CONTINUOUS_CORNER,
             |segment| {
                 if result.is_err() {
                     return;

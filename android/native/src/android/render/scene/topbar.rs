@@ -1,13 +1,8 @@
 use super::Scene;
-use crate::android::render::{
-    chrome::{CLOCK_LABEL, top_bar_rects},
-    glass::GlassParams,
-    text::TextPainter,
-};
+use crate::android::render::{chrome::top_bar_rects, glass::GlassParams, text::TextPainter};
+use crate::android::theme::{effects::glass::CHROME_DIM, typography::TOP_CLOCK};
 use crate::desktop::BlurMode;
 use crate::geometry::{Point, Rect, Size, wallpaper_region_uv};
-
-const TOP_DIM: f32 = 0.30;
 
 impl Scene {
     /// The time and settings pills share the dock's glass so both sample the
@@ -18,7 +13,7 @@ impl Scene {
         show_home: bool,
         blur_mode: BlurMode,
     ) -> bool {
-        let label = text.get(&self.clock.top, CLOCK_LABEL);
+        let label = text.get(&self.clock.top, TOP_CLOCK);
         let l = &self.layout;
         // The chrome batch slides up with the library page; when the library
         // covers the home screen the pills stay at their resting position.
@@ -47,7 +42,7 @@ impl Scene {
                 focus_alpha: 0.0,
                 press: 0.0,
                 blur_mode,
-                dim: TOP_DIM,
+                dim: CHROME_DIM,
             }
         });
         let wallpaper = self.wallpaper;

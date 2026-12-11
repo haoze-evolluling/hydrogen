@@ -4,7 +4,12 @@ use crate::android::render::{
     batch::{Batch, Color},
     chrome::{ClockText, Layout, contains},
     home::{DOWN, LEFT, RIGHT, UP},
-    text::{TextPainter, TextStyle},
+    text::TextPainter,
+};
+use crate::android::theme::{
+    color, effects,
+    layout::{quick as q, status},
+    motion, typography as type_spec,
 };
 use crate::geometry::{Point, Rect};
 
@@ -20,10 +25,6 @@ const LABELS: [&str; 8] = [
 ];
 pub const SETTINGS_COUNT: i32 = LABELS.len() as i32;
 const HINT: &str = "按方向键选择 · OK 确认 · 返回键关闭";
-const TIME: TextStyle = TextStyle::new(40.0, 700, -0.5);
-const DATE: TextStyle = TextStyle::new(13.0, 400, 0.0).alpha(0.62);
-const FOOTER: TextStyle = TextStyle::new(11.0, 400, 0.0);
-const DETAIL: TextStyle = TextStyle::new(12.0, 400, 0.0);
 
 #[derive(Default)]
 pub struct SettingsData {
@@ -40,17 +41,31 @@ fn strip_height(t: &mut TextPainter<'_, '_>, l: &Layout, d: &SettingsData) -> f3
     if d.stage == 0 {
         return 0.0;
     }
-    let mut h = l.px(22.0) + t.fit(&d.detail, DETAIL, l.px(806.0) as i32, 8).h;
+    let mut h = l.px(2.0 * status::TOP)
+        + t.fit(
+            &d.detail,
+            type_spec::STATUS_DETAIL,
+            l.px(status::DETAIL_WIDTH) as i32,
+            status::MAX_LINES,
+        )
+        .h;
     if d.stage == 4 {
-        h += l.px(15.0);
+        h += l.px(status::PROGRESS_GAP + status::PROGRESS_HEIGHT);
     }
     if d.stage == 3 {
-        let width = l.px(816.0) as i32;
+        let width = l.px(status::BODY_WIDTH) as i32;
         if !d.message.is_empty() {
-            h += l.px(5.0) + t.fit(&d.message, FOOTER, width, 8).h;
+            h += l.px(status::MESSAGE_GAP)
+                + t.fit(
+                    &d.message,
+                    type_spec::STATUS_MESSAGE,
+                    width,
+                    status::MAX_LINES,
+                )
+                .h;
         }
         if !d.note.is_empty() {
-            h += l.px(5.0) + t.fit(&d.note, FOOTER, width, 1).h;
+            h += l.px(status::MESSAGE_GAP) + t.fit(&d.note, type_spec::STATUS_NOTE, width, 1).h;
         }
     }
     h
@@ -59,7 +74,7 @@ fn strip_height(t: &mut TextPainter<'_, '_>, l: &Layout, d: &SettingsData) -> f3
 pub struct QuickSettings {
     pub data: SettingsData,
     footer_height: f32,
-    pub status_height: f32,
+    status_height: f32,
     pub index: i32,
     scale: [Spring; SETTINGS_COUNT as usize],
     ring: [Spring; SETTINGS_COUNT as usize],
@@ -77,7 +92,7 @@ impl Default for QuickSettings {
             index: 0,
             scale: [Spring::at(1.0); LABELS.len()],
             ring: [Spring::default(); LABELS.len()],
-            fill: [Spring::at(0.1); LABELS.len()],
+            fill: [Spring::at(color::QUICK_FILL); LABELS.len()],
             light_x: Spring::default(),
             light_y: Spring::default(),
         }
@@ -90,34 +105,39 @@ impl QuickSettings {
     }
 
     pub fn bounds(&mut self, l: &Layout, t: &mut TextPainter<'_, '_>, clock: &ClockText) -> Rect {
-        self.footer_height = t.get(HINT, FOOTER).h;
+        self.footer_height = t.get(HINT, type_spec::PANEL_HINT).h;
         self.status_height = if self.data.stage != 0 {
-            l.px(16.0) + strip_height(t, l, &self.data)
+            l.px(status::GAP) + strip_height(t, l, &self.data)
         } else {
             0.0
         };
-        let h = l.px(342.0)
-            + t.get(&clock.top, TIME).h
-            + t.get(&clock.date, DATE).h
+        let h = l.px(q::BODY_HEIGHT)
+            + t.get(&clock.top, type_spec::QUICK_TIME).h
+            + t.get(&clock.date, type_spec::QUICK_DATE).h
             + self.footer_height
             + self.status_height;
-        let w = l.px(920.0);
+        let w = l.px(q::WIDTH);
         Rect::new(
             (l.viewport.width as f32 - w) / 2.0,
-            l.viewport.height as f32 - l.px(26.0) - h,
+            l.viewport.height as f32 - l.px(q::BOTTOM) - h,
             w,
             h,
         )
     }
 
     pub fn tile(&self, l: &Layout, p: Rect, i: i32) -> Rect {
-        let column = if l.rtl { 3 - i % 4 } else { i % 4 };
+        let column = i % q::COLUMNS;
+        let column = if l.rtl {
+            q::COLUMNS - 1 - column
+        } else {
+            column
+        };
         Rect::new(
-            p.x + l.px((36 + column * 216) as f32),
-            p.bottom() - l.px(282.0) - self.footer_height - self.status_height
-                + l.px((i / 4 * 124) as f32),
-            l.px(200.0),
-            l.px(108.0),
+            p.x + l.px(q::PADDING + column as f32 * (q::CARD_WIDTH + q::CARD_GAP)),
+            p.bottom() - l.px(q::GRID_BASE_OFFSET) - self.footer_height - self.status_height
+                + l.px((i / q::COLUMNS) as f32 * (q::CARD_HEIGHT + q::CARD_GAP)),
+            l.px(q::CARD_WIDTH),
+            l.px(q::CARD_HEIGHT),
         )
     }
 
@@ -125,13 +145,41 @@ impl QuickSettings {
         let mut changed = false;
         for i in 0..LABELS.len() {
             let active = i as i32 == self.index;
-            changed |= self.scale[i].step(if active { 1.035 } else { 1.0 }, dt, 0.75, 420.0);
-            changed |= self.ring[i].step(if active { 0.95 } else { 0.0 }, dt, 0.9, 520.0);
-            changed |= self.fill[i].step(if active { 0.22 } else { 0.1 }, dt, 0.9, 400.0);
+            changed |= self.scale[i].step(
+                if active {
+                    motion::QUICK_FOCUS_SCALE
+                } else {
+                    1.0
+                },
+                dt,
+                motion::FOCUS_SCALE,
+            );
+            changed |= self.ring[i].step(
+                if active {
+                    color::STRONG_FOCUS_RING
+                } else {
+                    0.0
+                },
+                dt,
+                motion::FOCUS_RING,
+            );
+            changed |= self.fill[i].step(
+                if active {
+                    color::QUICK_FOCUS_FILL
+                } else {
+                    color::QUICK_FILL
+                },
+                dt,
+                motion::CARD_FILL,
+            );
         }
         let r = self.tile(l, p, self.index);
-        changed |= self.light_x.step(r.x + r.w / 2.0 - p.x, dt, 0.82, 380.0);
-        changed |= self.light_y.step(r.y + r.h / 2.0 - p.y, dt, 0.82, 380.0);
+        changed |= self
+            .light_x
+            .step(r.x + r.w / 2.0 - p.x, dt, motion::FOCUS_POSITION);
+        changed |= self
+            .light_y
+            .step(r.y + r.h / 2.0 - p.y, dt, motion::FOCUS_POSITION);
         changed
     }
 
@@ -139,16 +187,18 @@ impl QuickSettings {
         match code {
             LEFT | RIGHT => {
                 let next = self.index + if (code == LEFT) != rtl { -1 } else { 1 };
-                if (0..SETTINGS_COUNT).contains(&next) && next / 4 == self.index / 4 {
+                if (0..SETTINGS_COUNT).contains(&next)
+                    && next / q::COLUMNS == self.index / q::COLUMNS
+                {
                     self.index = next;
                 }
             }
-            UP if self.index >= 4 => self.index -= 4,
+            UP if self.index >= q::COLUMNS => self.index -= q::COLUMNS,
             DOWN => {
-                if self.index >= 4 {
+                if self.index >= q::COLUMNS {
                     return false;
                 }
-                self.index += 4;
+                self.index += q::COLUMNS;
             }
             _ => {}
         }
@@ -168,10 +218,10 @@ impl QuickSettings {
         let (w, h) = (r.w * scale, r.h * scale);
         CardSurface {
             bounds: Rect::new(r.x + (r.w - w) * 0.5, r.y + (r.h - h) * 0.5, w, h),
-            radius: l.px(22.0) * scale,
+            radius: l.px(q::CARD_RADIUS) * scale,
             fill: self.fill[i].value,
             ring: self.ring[i].value,
-            stroke: 3.0 * l.density * scale,
+            stroke: effects::QUICK_RING_WIDTH_DP * l.density * scale,
         }
     }
 
@@ -186,20 +236,23 @@ impl QuickSettings {
         let i = index as usize;
         let r = self.tile(l, p, index);
         let start = b.mark();
-        let label = t.get(LABELS[i], TextStyle::new(13.0, 500, 0.0).alpha(0.9));
-        let sub = t.get(
-            &self.data.subtitles[i],
-            TextStyle::new(10.0, 400, 0.0).alpha(0.55),
-        );
-        let h = l.px(38.0) + label.h + sub.h;
+        let label = t.get(LABELS[i], type_spec::QUICK_CARD_LABEL);
+        let sub = t.get(&self.data.subtitles[i], type_spec::QUICK_CARD_DETAIL);
+        let h = l.px(q::CARD_TEXT_HEIGHT) + label.h + sub.h;
         let top = r.y + (r.h - h) / 2.0;
-        let icon = l.px(26.0);
+        let icon = l.px(q::CARD_ICON);
         glyph(b, Rect::new(r.x + (r.w - icon) / 2.0, top, icon, icon), i);
-        label.draw(b, r.x + (r.w - label.w) / 2.0, top + l.px(35.0), 1.0, 1.0);
+        label.draw(
+            b,
+            r.x + (r.w - label.w) / 2.0,
+            top + l.px(q::CARD_TITLE_TOP),
+            1.0,
+            1.0,
+        );
         sub.draw(
             b,
             r.x + (r.w - sub.w) / 2.0,
-            top + l.px(38.0) + label.h,
+            top + l.px(q::CARD_TEXT_HEIGHT) + label.h,
             1.0,
             1.0,
         );
@@ -220,28 +273,38 @@ impl QuickSettings {
         clock: &ClockText,
         skip: Option<i32>,
     ) {
-        let inset = l.px(36.0);
-        let time = t.get(&clock.top, TIME);
-        time.draw(b, text_x(l, p, time, inset), p.y + l.px(30.0), 1.0, 1.0);
-        let date = t.get(&clock.date, DATE);
-        date.draw(
+        let inset = l.px(q::PADDING);
+        let time = t.get(&clock.top, type_spec::QUICK_TIME);
+        time.draw(
             b,
-            text_x(l, p, date, inset),
-            p.y + l.px(34.0) + time.h,
+            text_x(l, p, time, inset),
+            p.y + l.px(q::TIME_TOP),
             1.0,
             1.0,
         );
-        let brand = t.get("Hydrogen", TextStyle::new(16.0, 600, 0.4).alpha(0.9));
-        let version = t.get(&format!("桌面 v{}", self.data.version), FOOTER.alpha(0.72));
+        let date = t.get(&clock.date, type_spec::QUICK_DATE);
+        date.draw(
+            b,
+            text_x(l, p, date, inset),
+            p.y + l.px(q::TIME_TOP + q::DATE_GAP) + time.h,
+            1.0,
+            1.0,
+        );
+        let brand = t.get("Hydrogen", type_spec::QUICK_BRAND);
+        let version = t.get(
+            &format!("桌面 v{}", self.data.version),
+            type_spec::QUICK_VERSION,
+        );
         let y = p.y
-            + l.px(30.0)
-            + (time.h + date.h + l.px(4.0) - brand.h - version.h - l.px(3.0)) / 2.0;
+            + l.px(q::TIME_TOP)
+            + (time.h + date.h + l.px(q::DATE_GAP) - brand.h - version.h - l.px(q::VERSION_GAP))
+                / 2.0;
         let other_side = Layout { rtl: !l.rtl, ..*l };
         brand.draw(b, text_x(&other_side, p, brand, inset), y, 1.0, 1.0);
         version.draw(
             b,
             text_x(&other_side, p, version, inset),
-            y + brand.h + l.px(3.0),
+            y + brand.h + l.px(q::VERSION_GAP),
             1.0,
             1.0,
         );
@@ -254,84 +317,123 @@ impl QuickSettings {
         if self.data.stage != 0 {
             self.draw_status(b, t, l, p);
         }
-        let footer = t.get(HINT, FOOTER.alpha(0.5));
+        let footer = t.get(HINT, type_spec::PANEL_HINT);
         footer.draw(
             b,
             text_x(l, p, footer, inset),
-            p.bottom() - l.px(30.0) - self.footer_height,
+            p.bottom() - l.px(q::HINT_BOTTOM) - self.footer_height,
             1.0,
             1.0,
         );
     }
 
+    pub fn status_rect(&self, l: &Layout, p: Rect) -> Rect {
+        Rect::new(
+            p.x + l.px(q::PADDING),
+            self.tile(l, p, q::COLUMNS).y + l.px(q::CARD_HEIGHT + q::CARD_GAP),
+            l.px(status::WIDTH),
+            self.status_height - l.px(status::GAP),
+        )
+    }
+
     fn draw_status(&self, b: &mut Batch, t: &mut TextPainter<'_, '_>, l: &Layout, p: Rect) {
         let data = &self.data;
-        let strip = Rect::new(
-            p.x + l.px(36.0),
-            self.tile(l, p, 4).y + l.px(124.0),
-            l.px(848.0),
-            strip_height(t, l, data),
-        );
+        let strip = self.status_rect(l, p);
         round_box(
             b,
             strip,
-            l.px(14.0),
-            Color::rgb(0xffffff, 0.08),
-            Some((Color::rgb(0xffffff, 0.1), l.density)),
+            l.px(status::RADIUS),
+            Color::rgb(color::WHITE, color::STATUS_FILL),
+            Some((
+                Color::rgb(color::WHITE, color::STATUS_STROKE),
+                effects::STATUS_RING_WIDTH_DP * l.density,
+            )),
         );
         let error = data.stage == 6;
         let tint = match data.stage {
-            6 => 0xffb4ab,
-            3..=5 => 0x6be9d2,
-            _ => 0xffffff,
+            6 => color::ERROR,
+            3..=5 => color::ACCENT,
+            _ => color::WHITE,
         };
         let detail = t.fit(
             &data.detail,
-            DETAIL.alpha(if error { 1.0 } else { 0.82 }),
-            l.px(806.0) as i32,
-            8,
+            if error {
+                type_spec::STATUS_ERROR
+            } else {
+                type_spec::STATUS_DETAIL
+            },
+            l.px(status::DETAIL_WIDTH) as i32,
+            status::MAX_LINES,
         );
-        let top = strip.y + l.px(11.0);
-        let dot = l.px(6.0);
-        let left = strip.x + l.px(16.0);
+        let top = strip.y + l.px(status::TOP);
+        let dot = l.px(status::DOT);
+        let left = strip.x + l.px(status::INSET);
         round_box(
             b,
             Rect::new(left, top + (detail.h - dot) / 2.0, dot, dot),
-            l.px(3.0),
-            Color::rgb(tint, if tint == 0xffffff { 0.45 } else { 1.0 }),
+            l.px(status::DOT * 0.5),
+            Color::rgb(
+                tint,
+                if tint == color::WHITE {
+                    color::STATUS_NEUTRAL_DOT
+                } else {
+                    1.0
+                },
+            ),
             None,
         );
         let start = b.mark();
-        detail.draw(b, strip.x + l.px(32.0), top, 1.0, 1.0);
+        detail.draw(b, strip.x + l.px(status::DETAIL_INSET), top, 1.0, 1.0);
         if error {
-            b.tint(start, Color::rgb(0xffb4ab, 1.0));
+            b.tint(start, Color::rgb(color::ERROR, 1.0));
         }
         let mut next = top + detail.h;
         if data.stage == 4 {
-            let r = Rect::new(left, next + l.px(10.0), l.px(816.0), l.px(5.0));
-            round_box(b, r, l.px(2.5), Color::rgb(0xffffff, 0.14), None);
+            let r = Rect::new(
+                left,
+                next + l.px(status::PROGRESS_GAP),
+                l.px(status::BODY_WIDTH),
+                l.px(status::PROGRESS_HEIGHT),
+            );
+            round_box(
+                b,
+                r,
+                l.px(status::PROGRESS_HEIGHT * 0.5),
+                Color::rgb(color::WHITE, color::STATUS_PROGRESS_TRACK),
+                None,
+            );
             round_box(
                 b,
                 Rect {
                     w: r.w * data.progress.clamp(0.0, 1.0),
                     ..r
                 },
-                l.px(2.5),
-                Color::rgb(0x6be9d2, 1.0),
+                l.px(status::PROGRESS_HEIGHT * 0.5),
+                Color::rgb(color::ACCENT, 1.0),
                 None,
             );
         }
         if data.stage == 3 {
             if !data.message.is_empty() {
-                let msg = t.fit(&data.message, FOOTER, l.px(816.0) as i32, 8);
+                let msg = t.fit(
+                    &data.message,
+                    type_spec::STATUS_MESSAGE,
+                    l.px(status::BODY_WIDTH) as i32,
+                    status::MAX_LINES,
+                );
                 let start = b.mark();
-                msg.draw(b, left, next + l.px(5.0), 1.0, 1.0);
-                b.tint(start, Color::rgb(0xffb4ab, 1.0));
-                next += l.px(5.0) + msg.h;
+                msg.draw(b, left, next + l.px(status::MESSAGE_GAP), 1.0, 1.0);
+                b.tint(start, Color::rgb(color::ERROR, 1.0));
+                next += l.px(status::MESSAGE_GAP) + msg.h;
             }
             if !data.note.is_empty() {
-                t.fit(&data.note, FOOTER.alpha(0.52), l.px(816.0) as i32, 1)
-                    .draw(b, left, next + l.px(5.0), 1.0, 1.0);
+                t.fit(
+                    &data.note,
+                    type_spec::STATUS_NOTE,
+                    l.px(status::BODY_WIDTH) as i32,
+                    1,
+                )
+                .draw(b, left, next + l.px(status::MESSAGE_GAP), 1.0, 1.0);
             }
         }
     }

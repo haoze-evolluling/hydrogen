@@ -384,6 +384,41 @@ class NativeRendererTest {
         }
     }
 
+    @Test
+    fun dockEditorKeepsMeasuredRowsInBoundsWithLargeRtlText() {
+        val wallpaper = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        try {
+            withRenderer(wallpaper) {
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                val config = Configuration(context.resources.configuration).apply { fontScale = 1.8f }
+                val text = TextRasterizer(context.createConfigurationContext(config).resources)
+                val longTitle = "تطبيق ذو اسم طويل ".repeat(24)
+                val app = NativeTile(DockEntry.AppEntry(AppItem(longTitle, "test.long", Intent(), null)))
+                assertTrue(NativeBridge.dock(arrayOf(app, NativeTile(DockEntry.Library))))
+                NativeBridge.changedText(true)
+                NativeBridge.page(NativePage.Menu.ordinal, 0, 2500)
+                val now = 3500L
+                assertTrue(NativeBridge.frame(text, width, height, 1f, blur, false, now) >= 0)
+
+                val rows = NativeBridge.accessibilityNodes().filter { it.id in 100..104 }
+                assertEquals(5, rows.size)
+                assertTrue(rows.all { it.top >= 0 && it.bottom <= height && it.bottom - it.top >= 26 })
+                assertTrue(rows.zipWithNext().all { (a, b) -> b.top - a.bottom == 5 })
+                val x = (rows.first().left + rows.first().right) / 2f
+                val gap = (rows[0].bottom + rows[1].top) / 2f
+                assertEquals(HomeAction.None.ordinal, NativeBridge.click(x, gap, false, now) and 255)
+                val disabled = rows.single { it.id == 102 }
+                assertTrue(!disabled.clickable && !disabled.selected)
+                val moveRight = rows.single { it.id == 103 }
+                val y = moveRight.bottom - 2
+                assertTrue("Dark panel glass keeps contrast on white wallpaper", pixels(moveRight.left - 6, y, 1, 1).single() < 100)
+                assertEquals(HomeAction.MoveRight.ordinal, NativeBridge.click(x, y.toFloat(), false, now) and 255)
+            }
+        } finally {
+            wallpaper.recycle()
+        }
+    }
+
     // Recreate the EGL context on the same thread, as after GLSurfaceView.onPause().
     private fun withRenderer(
         wallpaper: Bitmap, sdk: Int = 33, w: Int = width, h: Int = height,

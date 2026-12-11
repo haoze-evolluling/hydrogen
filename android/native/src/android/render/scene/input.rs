@@ -281,7 +281,7 @@ impl Scene {
                     self.quick.hit(x, y, l, p)
                 }
             }
-            Page::Menu => self.editor.hit(x, y, l, p),
+            Page::Menu => self.editor.hit(x, y),
             Page::Options => self.settings_hit(x, y),
             Page::Home => -1,
         }

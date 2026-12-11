@@ -68,6 +68,8 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 
 ## 技术架构
 
+界面参数和组件规范见 [UI 设计规范](docs/ui-design.md)。
+
 ### 分层与职责
 
 | 层 | 主要位置 | 职责 |

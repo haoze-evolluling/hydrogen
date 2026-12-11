@@ -17,16 +17,16 @@ float coverage(float d) { return clamp(.5 - d / max(fwidth(d), .0001), 0., 1.); 
 vec3 glyph(vec3 color, vec2 p) {
     if (kind == 0) {
         vec2 cell = step(vec2(.5), p);
-        vec2 c = vec2(.22) + cell * .56;
-        float mask = coverage(rounded(p - c, vec2(.22), .44 * .28));
-        return mix(color, vec3(1.), mask * (cell.x + cell.y == 0. ? 1. : .85));
+        vec2 c = vec2(LIBRARY_CELL_SIZE * .5) + cell * LIBRARY_CELL_STRIDE;
+        float mask = coverage(rounded(p - c, vec2(LIBRARY_CELL_SIZE * .5), LIBRARY_CELL_SIZE * LIBRARY_CELL_RADIUS));
+        return mix(color, TILE_HIGHLIGHT, mask * (cell.x + cell.y == 0. ? 1. : LIBRARY_CELL_ALPHA));
     }
-    const vec3 ys = vec3(.24, .5, .76), knobs = vec3(.66, .38, .58);
+    const vec3 ys = SLIDER_Y, knobs = SLIDER_X;
     for (int i = 0; i < 3; ++i) {
-        float line = length(p - vec2(clamp(p.x, .1, .9), ys[i])) - .045;
-        float dotD = length(p - vec2(knobs[i], ys[i])) - .13;
-        color = mix(color, vec3(1.), .85 * coverage(line));
-        color = mix(color, vec3(1.), .96 * coverage(dotD));
+        float line = length(p - vec2(clamp(p.x, SLIDER_RAIL_CENTER_INSET, 1. - SLIDER_RAIL_CENTER_INSET), ys[i])) - SLIDER_RAIL_RADIUS;
+        float dotD = length(p - vec2(knobs[i], ys[i])) - SLIDER_KNOB_RADIUS;
+        color = mix(color, TILE_HIGHLIGHT, SLIDER_RAIL_ALPHA * coverage(line));
+        color = mix(color, TILE_HIGHLIGHT, SLIDER_KNOB_ALPHA * coverage(dotD));
     }
     return color;
 }
@@ -37,23 +37,23 @@ void main() {
     float diagonal = dot(pos, size) / dot(size, size);
     vec4 base;
     if (hasBack) {
-        base = texture(back, (uv - .5) / (1. + .025 * lift) + .5);
+        base = texture(back, (uv - .5) / (1. + TILE_BACKGROUND_ZOOM * lift) + .5);
     } else {
-        vec3 a = kind == 0 ? vec3(63,193,208) : kind == 1 ? vec3(167,155,255) : vec3(46,143,168);
-        vec3 b = kind == 0 ? vec3(11,63,92) : kind == 1 ? vec3(75,63,184) : vec3(18,58,82);
-        base = vec4(mix(a, b, diagonal) / 255., 1.);
+        vec3 a = kind == 0 ? LIBRARY_START : kind == 1 ? SETTINGS_START : FALLBACK_START;
+        vec3 b = kind == 0 ? LIBRARY_END : kind == 1 ? SETTINGS_END : FALLBACK_END;
+        base = vec4(mix(a, b, diagonal), 1.);
     }
     if (kind != 2) {
-        float glow = (1. - clamp(length(pos - size*.5) / (min(size.x,size.y)*.5), 0., 1.)) * (.16+.10*lift);
-        base.rgb = mix(base.rgb, kind == 0 ? vec3(107,233,210)/255. : vec3(1.), glow);
-        vec2 glyphPos = pos - size*.5 + vec2(0.,1.5*density*lift);
-        base.rgb = glyph(base.rgb, glyphPos / (size.x*.30*(1.+.10*lift)) + .5);
+        float glow = (1. - clamp(length(pos - size*.5) / (min(size.x,size.y)*.5), 0., 1.)) * (GLOW_ALPHA + GLOW_LIFT * lift);
+        base.rgb = mix(base.rgb, kind == 0 ? TILE_ACCENT : TILE_HIGHLIGHT, glow);
+        vec2 glyphPos = pos - size*.5 + vec2(0.,TILE_GLYPH_SHIFT_DP * density * lift);
+        base.rgb = glyph(base.rgb, glyphPos / (size.x * GLYPH_SIZE_RATIO * (1. + TILE_GLYPH_ZOOM * lift)) + .5);
     } else if (hasFore) {
         vec2 center = foreAt.xy + foreAt.zw*.5;
         vec2 span = foreAt.zw;
         if (hasBack) {
-            center += vec2(lean / 7. * .035, -.012*lift);
-            span *= 1.+.05*lift;
+            center += vec2(lean / TILE_LEAN_REFERENCE * TILE_LOGO_LEAN, -TILE_LOGO_SHIFT * lift);
+            span *= 1. + TILE_LOGO_ZOOM * lift;
         }
         vec2 p = (uv - center) / span + .5;
         if (all(greaterThanEqual(p,vec2(0.))) && all(lessThanEqual(p,vec2(1.)))) {
@@ -61,13 +61,13 @@ void main() {
             base = logo + base * (1. - logo.a);
         }
     }
-    base.rgb = mix(base.rgb, vec3(1.), .07 * clamp(1. - uv.y/.30, 0., 1.));
-    base.rgb *= 1. - .16 * clamp((uv.y-.30)/.70, 0., 1.);
-    vec2 glint = size * vec2(.3 + lean / 7. * .25, -.25);
-    base.rgb = mix(base.rgb, vec3(1.), .28 * lift * clamp(1. - length(pos-glint)/(size.x*.75), 0., 1.));
+    base.rgb = mix(base.rgb, TILE_HIGHLIGHT, TOP_LIGHT_ALPHA * clamp(1. - uv.y / TOP_LIGHT_STOP, 0., 1.));
+    base.rgb *= 1. - SHADE_ALPHA * clamp((uv.y - TOP_LIGHT_STOP) / (1. - TOP_LIGHT_STOP), 0., 1.);
+    vec2 glint = size * vec2(GLINT_ORIGIN_X + lean / TILE_LEAN_REFERENCE * GLINT_LEAN, GLINT_ORIGIN_Y);
+    base.rgb = mix(base.rgb, TILE_HIGHLIGHT, GLINT_ALPHA * lift * clamp(1. - length(pos-glint) / (size.x * GLINT_RADIUS), 0., 1.));
     float sweep = max(0., sin(lift*3.141593));
-    vec2 start = vec2(size.x * (-.85 + 1.75*lift), 0.), span = size * vec2(.85, 1.);
+    vec2 start = vec2(size.x * (-SWEEP_SPAN + SWEEP_TRAVEL * lift), 0.), span = size * vec2(SWEEP_SPAN, 1.);
     float band = clamp(1. - abs(2.*dot(pos-start,span)/dot(span,span)-1.), 0., 1.);
-    base.rgb = mix(base.rgb, vec3(1.), .20*sweep*band);
+    base.rgb = mix(base.rgb, TILE_HIGHLIGHT, SWEEP_ALPHA * sweep * band);
     pixel = base;
 }

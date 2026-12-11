@@ -92,6 +92,23 @@ pub fn program(name: &str, vertex: &str, fragment: &str, defines: &str) -> Optio
     None
 }
 
+pub fn style_defines(floats: &[(&str, f32)], colors: &[(&str, u32)]) -> String {
+    use std::fmt::Write;
+    let mut defines = String::new();
+    for &(name, value) in floats {
+        writeln!(defines, "#define {name} {value:?}").expect("write shader source");
+    }
+    for &(name, rgb) in colors {
+        let [r, g, b] = [16, 8, 0].map(|shift| (rgb >> shift) & 255);
+        writeln!(
+            defines,
+            "#define {name} (vec3({r}.0, {g}.0, {b}.0) / 255.0)"
+        )
+        .expect("write shader source");
+    }
+    defines
+}
+
 pub fn uniform(program: u32, name: &std::ffi::CStr) -> i32 {
     unsafe { gl::GetUniformLocation(program, name.as_ptr()) }
 }

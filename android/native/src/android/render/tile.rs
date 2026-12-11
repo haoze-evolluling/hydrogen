@@ -1,8 +1,14 @@
 use super::{
     anim::Spring,
-    batch::{Batch, Color, sample},
+    batch::{Batch, Color, alpha_stops, sample},
     gl, shader,
-    text::{TextPainter, TextStyle},
+    text::TextPainter,
+};
+use crate::android::theme::{
+    color,
+    effects::tile as spec,
+    layout::{CONTINUOUS_CORNER, TILE_RADIUS_RATIO, top_bar as top},
+    motion, typography,
 };
 use crate::geometry::{Point, Rect, Size, smooth_rect};
 use std::ptr;
@@ -63,15 +69,31 @@ impl Tile {
 
     pub fn animate(&mut self, focus: bool, nudge: i32, dt: f32) -> bool {
         let focused = if focus { 1.0 } else { 0.0 };
-        self.lift.step(focused, dt, 0.72, 340.0)
-            | self
-                .scale
-                .step(if focus { 1.075 } else { 1.0 }, dt, 0.70, 420.0)
-            | self
-                .ring
-                .step(focused, dt, 1.0, if focus { 700.0 } else { 2400.0 })
-            | self.push.step(nudge as f32 * 14.0, dt, 0.65, 520.0)
-            | self.lean.step(nudge as f32 * 5.0, dt, 0.65, 420.0)
+        self.lift.step(focused, dt, motion::TILE_LIFT)
+            | self.scale.step(
+                if focus { motion::TILE_FOCUS_SCALE } else { 1.0 },
+                dt,
+                motion::TILE_SCALE,
+            )
+            | self.ring.step(
+                focused,
+                dt,
+                if focus {
+                    motion::TILE_RING_IN
+                } else {
+                    motion::TILE_RING_OUT
+                },
+            )
+            | self.push.step(
+                nudge as f32 * motion::TILE_NUDGE_DISTANCE,
+                dt,
+                motion::TILE_NUDGE,
+            )
+            | self.lean.step(
+                nudge as f32 * motion::TILE_LEAN_DEGREES,
+                dt,
+                motion::TILE_LEAN,
+            )
     }
 
     pub fn release(&mut self) {
@@ -113,13 +135,63 @@ pub struct TilePainter {
     shadow_pad: i32,
 }
 
+fn tile_defines() -> String {
+    let mut defines = shader::style_defines(
+        &[
+            ("GLYPH_SIZE_RATIO", spec::GLYPH_SIZE_RATIO),
+            ("SLIDER_KNOB_ALPHA", spec::SLIDER_KNOB_ALPHA),
+            ("LIBRARY_CELL_ALPHA", spec::LIBRARY_CELL_ALPHA),
+            ("LIBRARY_CELL_SIZE", spec::LIBRARY_CELL_SIZE),
+            ("LIBRARY_CELL_STRIDE", spec::LIBRARY_CELL_STRIDE),
+            ("LIBRARY_CELL_RADIUS", spec::LIBRARY_CELL_RADIUS),
+            ("GLOW_ALPHA", spec::GLOW_ALPHA),
+            ("GLOW_LIFT", spec::GLOW_LIFT),
+            ("TOP_LIGHT_ALPHA", spec::TOP_LIGHT_ALPHA),
+            ("TOP_LIGHT_STOP", spec::TOP_LIGHT_STOP),
+            ("SHADE_ALPHA", spec::SHADE_ALPHA),
+            ("GLINT_ALPHA", spec::GLINT_ALPHA),
+            ("GLINT_RADIUS", spec::GLINT_RADIUS),
+            ("GLINT_ORIGIN_X", spec::GLINT_ORIGIN_X),
+            ("GLINT_ORIGIN_Y", spec::GLINT_ORIGIN_Y),
+            ("GLINT_LEAN", spec::GLINT_LEAN),
+            ("SWEEP_ALPHA", spec::SWEEP_ALPHA),
+            ("SWEEP_SPAN", spec::SWEEP_SPAN),
+            ("SWEEP_TRAVEL", spec::SWEEP_TRAVEL),
+            ("TILE_LEAN_REFERENCE", motion::TILE_LEAN_REFERENCE),
+            ("TILE_BACKGROUND_ZOOM", motion::TILE_BACKGROUND_ZOOM),
+            ("TILE_GLYPH_SHIFT_DP", motion::TILE_GLYPH_SHIFT_DP),
+            ("TILE_GLYPH_ZOOM", motion::TILE_GLYPH_ZOOM),
+            ("TILE_LOGO_LEAN", motion::TILE_LOGO_LEAN),
+            ("TILE_LOGO_SHIFT", motion::TILE_LOGO_SHIFT),
+            ("TILE_LOGO_ZOOM", motion::TILE_LOGO_ZOOM),
+            ("SLIDER_RAIL_RADIUS", top::SLIDER_RAIL_RADIUS),
+            ("SLIDER_KNOB_RADIUS", top::SLIDER_KNOB_RADIUS),
+            ("SLIDER_RAIL_ALPHA", color::SLIDER_RAIL_ALPHA),
+            ("SLIDER_RAIL_CENTER_INSET", top::SLIDER_RAIL_CENTER_INSET),
+        ],
+        &[
+            ("LIBRARY_START", color::LIBRARY_TILE[0]),
+            ("LIBRARY_END", color::LIBRARY_TILE[1]),
+            ("SETTINGS_START", color::SETTINGS_TILE[0]),
+            ("SETTINGS_END", color::SETTINGS_TILE[1]),
+            ("FALLBACK_START", color::FALLBACK_TILE[0]),
+            ("FALLBACK_END", color::FALLBACK_TILE[1]),
+            ("TILE_ACCENT", color::ACCENT),
+            ("TILE_HIGHLIGHT", color::WHITE),
+        ],
+    );
+    let [(x0, y0), (x1, y1), (x2, y2)] = top::SETTINGS_SLIDERS;
+    defines.push_str(&format!("#define SLIDER_X vec3({x0:?}, {x1:?}, {x2:?})\n#define SLIDER_Y vec3({y0:?}, {y1:?}, {y2:?})\n"));
+    defines
+}
+
 impl TilePainter {
     pub fn init(&mut self) -> bool {
         let Some(program) = shader::program(
             "Dock tile",
             shader::PANEL_VERTEX,
             include_str!("shaders/tile.frag"),
-            "",
+            &tile_defines(),
         ) else {
             return false;
         };
@@ -155,7 +227,7 @@ impl TilePainter {
         let (mut fore, mut at) = (tile.fore, tile.fore_at);
         let (w, h) = (size.width as f32, size.height as f32);
         if tile.back == 0 && tile.kind == TileKind::App {
-            let letters = text.get(&tile.initials, TextStyle::new(20.0, 600, 0.5));
+            let letters = text.get(&tile.initials, typography::TILE_INITIALS);
             fore = letters.texture;
             at.w = (letters.w + 2.0 * letters.pad) / w;
             at.h = (letters.h + 2.0 * letters.pad) / h;
@@ -165,7 +237,10 @@ impl TilePainter {
         if tile.face == 0 {
             tile.face = shader::new_texture();
         }
-        let (ww, hh) = ((w * 1.075).ceil() as i32, (h * 1.075).ceil() as i32);
+        let (ww, hh) = (
+            (w * motion::TILE_FOCUS_SCALE).ceil() as i32,
+            (h * motion::TILE_FOCUS_SCALE).ceil() as i32,
+        );
         unsafe {
             gl::BindTexture(gl::TEXTURE_2D, tile.face);
             if tile.baked_size != size {
@@ -222,7 +297,7 @@ impl TilePainter {
         }
         self.shadow_size = size;
         self.shadow_density = density;
-        let blur = 14.0 * density;
+        let blur = spec::SHADOW_BLUR_DP * density;
         let sigma = 0.57735 * blur + 0.5;
         let pad = (blur * 1.5).ceil() as i32;
         self.shadow_pad = pad;
@@ -233,7 +308,7 @@ impl TilePainter {
             size.width as f32,
             size.height as f32,
         );
-        let outline = smooth_rect(rect, rect.h * 0.21, 0.6);
+        let outline = smooth_rect(rect, rect.h * TILE_RADIUS_RATIO, CONTINUOUS_CORNER);
         // Integrate a Gaussian across each row of the continuous outline.
         let cdf: Vec<_> = (-w..=w)
             .map(|i| 0.5 * (1.0 + unsafe { shader::erff(i as f32 / (sigma * 1.414214)) }))
@@ -276,7 +351,7 @@ impl TilePainter {
         }
         let alpha: Vec<u8> = mask
             .into_iter()
-            .map(|v| (v * (0.7 * 255.0)).round() as u8)
+            .map(|v| (v * (spec::SHADOW_ALPHA * 255.0)).round() as u8)
             .collect();
         if self.shadow == 0 {
             self.shadow = shader::new_texture();
@@ -333,29 +408,29 @@ impl TilePainter {
             batch.rect(
                 Rect::new(
                     rect.x - p,
-                    rect.y - p + 10.0 * density * lift,
+                    rect.y - p + spec::SHADOW_OFFSET_DP * density * lift,
                     rect.w + 2.0 * p,
                     rect.h + 2.0 * p,
                 ),
-                Color::rgb(0xffffff, lift),
+                Color::texture(lift),
                 self.shadow,
             );
         }
-        let corner = rect.h * 0.21;
+        let corner = rect.h * TILE_RADIUS_RATIO;
         let smoothing = if tile.kind == TileKind::App && tile.back != 0 {
-            0.6
+            CONTINUOUS_CORNER
         } else {
             0.0
         };
         let outline = smooth_rect(rect, corner, smoothing);
         let origin = Point::default();
-        batch.shape(rect, &outline, Color::rgb(0xffffff, 1.0), tile.face);
+        batch.shape(rect, &outline, Color::texture(1.0), tile.face);
         if tile.back != 0 {
             batch.band(
                 &outline,
                 origin,
-                [-0.5 * density, 0.0],
-                |_| Color::rgb(0xffffff, 0.07),
+                [-spec::RESTING_EDGE_WIDTH_DP * density, 0.0],
+                |_| Color::rgb(color::WHITE, spec::RESTING_EDGE_ALPHA),
                 [1.0 - lift; 2],
             );
         }
@@ -363,14 +438,14 @@ impl TilePainter {
             batch.band(
                 &outline,
                 origin,
-                [-density, 0.0],
-                |_| Color::rgb(0, 0.24 * lift),
+                [-spec::LIFTED_EDGE_WIDTH_DP * density, 0.0],
+                |_| Color::rgb(color::BLACK, spec::LIFTED_EDGE_ALPHA * lift),
                 [1.0; 2],
             );
         }
         if ring > 0.02 {
-            let width = 2.5 * density;
-            let gap = 4.5 * density * (1.0 - 0.6 * (1.0 - ring));
+            let width = spec::RING_WIDTH_DP * density;
+            let gap = spec::RING_GAP_DP * density * (1.0 - spec::RING_GAP_EASE * (1.0 - ring));
             fn stroke(
                 batch: &mut Batch,
                 rect: Rect,
@@ -389,7 +464,7 @@ impl TilePainter {
                         rect.h + 2.0 * mid,
                     ),
                     corner + mid,
-                    0.6,
+                    CONTINUOUS_CORNER,
                 );
                 let aa = span.min(1.0);
                 let (a, b) = (0.5 * (span + aa), 0.5 * (span - aa));
@@ -398,20 +473,20 @@ impl TilePainter {
                 batch.band(&path, origin, [-b, b], &paint, [ring; 2]);
                 batch.band(&path, origin, [b, a], &paint, [ring, 0.0]);
             }
-            stroke(batch, rect, corner, ring, gap + width, density, |_| {
-                Color::rgb(0, 0.32)
-            });
+            stroke(
+                batch,
+                rect,
+                corner,
+                ring,
+                gap + width,
+                spec::RING_OUTLINE_DP * density,
+                |_| Color::rgb(color::BLACK, spec::RING_OUTLINE_ALPHA),
+            );
+            let highlights = alpha_stops(color::WHITE, spec::RING_HIGHLIGHTS, 1.0);
             stroke(batch, rect, corner, ring, gap, width, |p| {
                 let t = ((p.x - rect.x) * rect.w + (p.y - rect.y) * rect.h)
                     / (rect.w * rect.w + rect.h * rect.h);
-                sample(
-                    &[
-                        (0.0, Color::rgb(0xffffff, 1.0)),
-                        (0.5, Color::rgb(0xffffff, 0.8)),
-                        (1.0, Color::rgb(0xffffff, 0.95)),
-                    ],
-                    t,
-                )
+                sample(&highlights, t)
             });
         }
         batch.transform(
@@ -420,7 +495,7 @@ impl TilePainter {
             Point::new(tile.scale.value, tile.scale.value),
             Point::new(tile.push.value, 0.0),
             tile.lean.value,
-            14.0 * density * 72.0,
+            motion::TILE_PERSPECTIVE_DISTANCE * density,
         );
         true
     }

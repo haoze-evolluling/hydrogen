@@ -5,6 +5,7 @@ use super::{
     canvas::{Canvas, Tile},
     platform,
 };
+use crate::android::theme::{color, effects::artwork, layout::TILE_ASPECT};
 use crate::pixels::{self, Bounds, MatchMode, SOLID_ALPHA, blend_argb, distance, round_java};
 use jni::JNIEnv;
 use jni::objects::{GlobalRef, JObject};
@@ -12,8 +13,6 @@ use recipe::{
     Colors, ICON, INTEGRATE, KEEP_COLORS, Recipe, VIDAA, WHITE, from_hsl, from_tint, to_hsl,
 };
 
-const GRAPHITE: u32 = 0xff242426;
-const TILE_RATIO: f32 = 0.6;
 const SAMPLE: i32 = 256;
 
 fn round(value: f32) -> i32 {
@@ -103,7 +102,7 @@ impl<'local> Painter<'_, 'local> {
             intrinsic = self.canvas.size(&bitmap, false)?;
             width = intrinsic.0.min(2 * width);
         }
-        let height = round(width as f32 * TILE_RATIO).max(1);
+        let height = round(width as f32 * TILE_ASPECT).max(1);
         let source_w = if intrinsic.0 > 0 { intrinsic.0 } else { width } as f32;
         let source_h = if intrinsic.1 > 0 { intrinsic.1 } else { height } as f32;
         let scale = (width as f32 / source_w).max(height as f32 / source_h);
@@ -112,7 +111,7 @@ impl<'local> Painter<'_, 'local> {
         let l = (width - draw_w) / 2;
         let t = (height - draw_h) / 2;
         let back = self.canvas.bitmap(width, height)?;
-        self.canvas.fill(&back, GRAPHITE)?;
+        self.canvas.fill(&back, color::ARTWORK_BACKGROUND)?;
         self.canvas
             .draw_drawable(&back, drawable, [l, t, l + draw_w, t + draw_h])?;
         self.compose(&back, &JObject::null())
@@ -165,11 +164,16 @@ impl<'local> Painter<'_, 'local> {
     fn color_tile(&mut self, colors: Colors) -> Result<JObject<'local>> {
         let back = self.canvas.bitmap(self.width, self.height)?;
         let (w, h) = (self.width as f32, self.height as f32);
-        self.canvas.linear(&back, [0.0, 0.0, w * 0.4, h], colors)?;
+        self.canvas
+            .linear(&back, [0.0, 0.0, w * artwork::GRADIENT_X, h], colors)?;
         self.canvas.radial(
             &back,
-            [w * 0.25, -h * 0.2, w * 0.8],
-            [0x38ffffff, 0x00ffffff],
+            [
+                w * artwork::GLOW_CENTER_X,
+                h * artwork::GLOW_CENTER_Y,
+                w * artwork::GLOW_RADIUS,
+            ],
+            color::ARTWORK_GLOW,
         )?;
         Ok(back)
     }
@@ -177,9 +181,9 @@ impl<'local> Painter<'_, 'local> {
     fn on_tile(&self, [l, t, r, b]: [f32; 4], scale: f32) -> [f32; 4] {
         let (width, height) = (self.width as f32, self.height as f32);
         let aspect = (r - l) / (b - t);
-        let h = (scale * 0.58 * height / aspect.sqrt())
-            .min(0.66 * height)
-            .min(0.62 * width / aspect);
+        let h = (scale * artwork::LOGO_HEIGHT * height / aspect.sqrt())
+            .min(artwork::MAX_LOGO_HEIGHT * height)
+            .min(artwork::MAX_LOGO_WIDTH * width / aspect);
         let length = h / (b - t);
         let left = width / 2.0 - length * ((l + r) * 0.5);
         let top = height / 2.0 - length * ((t + b) * 0.5);
@@ -324,12 +328,16 @@ impl<'local> Painter<'_, 'local> {
             return Ok(None);
         };
         let middle = bg.get(bg.len() / 2).copied().unwrap_or(0);
-        let color = if middle >> 24 > 200 { middle } else { GRAPHITE };
+        let color = if middle >> 24 > 200 {
+            middle
+        } else {
+            color::ARTWORK_BACKGROUND
+        };
         if !pixels::multi_color(&self.logo_pixels(&logo)?, color) {
             return self.unify(&logo, [color; 2]).map(Some);
         }
         let plate = self.canvas.bitmap(self.width, self.height)?;
-        self.canvas.fill(&plate, GRAPHITE)?;
+        self.canvas.fill(&plate, color::ARTWORK_BACKGROUND)?;
         if !back.is_null() {
             let top = (self.height - self.width) / 2;
             self.canvas
@@ -564,7 +572,7 @@ pub fn build(
     if recipe.has(VIDAA) && !platform::has_package(env, android, "com.jamdeo.tv.vod")? {
         recipe = Recipe::default();
     }
-    let height = round(width as f32 * TILE_RATIO).max(1);
+    let height = round(width as f32 * TILE_ASPECT).max(1);
     if !recipe.has(ICON) {
         let banner = platform::drawable(env, android, info, "banner")?;
         if !banner.is_null() {

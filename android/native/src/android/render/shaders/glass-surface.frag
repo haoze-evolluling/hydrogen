@@ -42,12 +42,11 @@ vec4 lens(vec2 coord) {
     if (-sd >= refractionHeight) return texture(content, uv);
 
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
-    float gradRadius = min(cornerRadius * 1.5, min(halfSize.x, halfSize.y));
+    float gradRadius = min(cornerRadius * LENS_CORNER_GRADIENT, min(halfSize.x, halfSize.y));
     vec2 normal = gradSdRoundedRect(p, halfSize, gradRadius);
     vec2 grad = normal / max(length(normal), 0.00001);
     vec2 refracted = coord + d * grad;
-    const float chromaticAberration = 0.18;
-    float dispersion = chromaticAberration * ((p.x * p.y) / (halfSize.x * halfSize.y));
+    float dispersion = LENS_DISPERSION * ((p.x * p.y) / (halfSize.x * halfSize.y));
     vec2 offset = d * grad * dispersion;
     vec4 red = texture(content, (refracted + offset) / size);
     vec4 green = texture(content, refracted / size);
@@ -64,12 +63,18 @@ void main() {
     vec3 color = texture(content, uv).rgb;
 #endif
     float press = lightState.y;
-    float tint = mix(dim - .08, dim + .08, uv.y) - .03 * press * max(1.-2.*uv.y, 0.);
-    color = mix(color, vec3(6., 34., 46.) / 255., tint);
-    float sheen = uv.y < .34 ? mix(.13 + .03 * press, .06, uv.y / .34) : mix(.06, .02, (uv.y - .34) / .66);
-    color = mix(color, vec3(1.), sheen);
-    float r = length(coord - vec2(focusX, focusY)) / (size.y * 1.2);
-    float light = r < .55 ? mix(.20 + .10 * press, .06, r / .55) : .06 * clamp((1. - r) / .45, 0., 1.);
-    color = mix(color, vec3(107., 233., 210.) / 255., light * lightState.x);
-    pixel = vec4(color * (1. - (.16 + .08*press) * clamp((uv.y - .68) / .32, 0., 1.)), 1.);
+    float tint = mix(dim - TINT_GRADIENT, dim + TINT_GRADIENT, uv.y)
+        - TINT_PRESS * press * max(1. - 2. * uv.y, 0.);
+    color = mix(color, GLASS_TINT, tint);
+    float sheen = uv.y < SHEEN_HEIGHT
+        ? mix(SHEEN_TOP + SHEEN_PRESS * press, SHEEN_MIDDLE, uv.y / SHEEN_HEIGHT)
+        : mix(SHEEN_MIDDLE, SHEEN_BOTTOM, (uv.y - SHEEN_HEIGHT) / (1. - SHEEN_HEIGHT));
+    color = mix(color, GLASS_SHEEN, sheen);
+    float r = length(coord - vec2(focusX, focusY)) / (size.y * LIGHT_RADIUS);
+    float light = r < LIGHT_CORE
+        ? mix(LIGHT_CENTER + LIGHT_PRESS * press, LIGHT_EDGE, r / LIGHT_CORE)
+        : LIGHT_EDGE * clamp((1. - r) / (1. - LIGHT_CORE), 0., 1.);
+    color = mix(color, GLASS_LIGHT, light * lightState.x);
+    float shade = (SHADE_ALPHA + SHADE_PRESS * press) * clamp((uv.y - SHADE_START) / (1. - SHADE_START), 0., 1.);
+    pixel = vec4(color * (1. - shade), 1.);
 }

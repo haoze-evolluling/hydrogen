@@ -2,44 +2,17 @@ use super::{
     batch::{Batch, Color},
     shader,
 };
+use crate::android::theme::typography::{PANEL_LINE_HEIGHT, TextStyle};
 use crate::geometry::Rect;
 use jni::JNIEnv;
 use jni::objects::JObject;
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, PartialEq)]
-pub struct TextStyle {
-    pub sp: f32,
-    pub weight: i32,
-    pub tracking: f32,
-    pub shadow: i32,
-    pub alpha: f32,
-    pub line_height: f32,
-}
-
-impl TextStyle {
-    pub const fn new(sp: f32, weight: i32, tracking: f32) -> Self {
-        Self {
-            sp,
-            weight,
-            tracking,
-            shadow: 0,
-            alpha: 1.0,
-            line_height: 0.0,
-        }
-    }
-    pub const fn shadow(self, shadow: i32) -> Self {
-        Self { shadow, ..self }
-    }
-    pub const fn alpha(self, alpha: f32) -> Self {
-        Self { alpha, ..self }
-    }
-    pub const fn line_height(self, line_height: f32) -> Self {
-        Self {
-            line_height,
-            ..self
-        }
-    }
+pub enum TextMode {
+    Default,
+    Page,
+    Panel,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -60,7 +33,7 @@ impl TextImage {
                     (self.w + 2.0 * self.pad) * scale,
                     (self.h + 2.0 * self.pad) * scale,
                 ),
-                Color::rgb(0xffffff, opacity),
+                Color::texture(opacity),
                 self.texture,
             );
         }
@@ -74,6 +47,7 @@ impl TextImage {
 struct Entry {
     text: String,
     style: TextStyle,
+    mode: TextMode,
     scale: f32,
     width: i32,
     lines: i32,
@@ -111,7 +85,7 @@ pub struct TextPainter<'env, 'local> {
     pub rasterizer: &'env JObject<'local>,
     pub ui_scale: f32,
     pub max_width: i32,
-    pub flags: i32,
+    pub mode: TextMode,
 }
 
 impl TextPainter<'_, '_> {
@@ -122,14 +96,15 @@ impl TextPainter<'_, '_> {
     pub fn fit(&mut self, text: &str, mut style: TextStyle, width: i32, lines: i32) -> TextImage {
         let width = if width > 0 { width } else { self.max_width };
         let scale = self.ui_scale;
-        style.shadow |= self.flags;
-        if style.shadow & 32 != 0 && style.line_height <= 0.0 {
-            style.line_height = 24.0;
+        let mode = self.mode;
+        if mode == TextMode::Panel && style.line_height <= 0.0 {
+            style.line_height = PANEL_LINE_HEIGHT;
         }
         let entries = &mut self.cache.entries;
         if let Some(index) = entries.iter().position(|e| {
             e.text == text
                 && e.style == style
+                && e.mode == mode
                 && e.scale == scale
                 && e.width == width
                 && e.lines == lines
@@ -146,21 +121,31 @@ impl TextPainter<'_, '_> {
             .env
             .with_local_frame(12, |env| -> jni::errors::Result<TextImage> {
                 let string = env.new_string(text)?;
+                let family: JObject<'_> = match style.family {
+                    Some(family) => env.new_string(family)?.into(),
+                    None => JObject::null(),
+                };
                 let metrics = env.new_int_array(3)?;
-                let argb = (((style.alpha * 255.0).round() as u32) << 24 | 0xffffff) as i32;
+                let argb = (((style.alpha * 255.0).round() as u32) << 24 | style.color) as i32;
+                let shadow = style.shadow;
                 let bitmap = env
                     .call_method(
                         self.rasterizer,
                         "rasterize",
-                        "(Ljava/lang/String;FIIFFIII[I)Landroid/graphics/Bitmap;",
+                        "(Ljava/lang/String;Ljava/lang/String;FIIFFFFFIZII[I)Landroid/graphics/Bitmap;",
                         &[
                             (&string).into(),
+                            (&family).into(),
                             (style.sp * scale).into(),
                             style.weight.into(),
                             argb.into(),
                             (style.tracking * scale).into(),
                             (style.line_height * scale).into(),
-                            style.shadow.into(),
+                            shadow.radius_px.into(),
+                            shadow.offset_x_px.into(),
+                            shadow.offset_y_px.into(),
+                            (shadow.argb as i32).into(),
+                            (mode != TextMode::Default).into(),
                             width.into(),
                             lines.into(),
                             (&metrics).into(),
@@ -182,6 +167,7 @@ impl TextPainter<'_, '_> {
             entries.push_front(Entry {
                 text: text.to_owned(),
                 style,
+                mode,
                 scale,
                 width,
                 lines,

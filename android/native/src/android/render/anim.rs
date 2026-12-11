@@ -1,7 +1,6 @@
 use super::home::Millis;
+use crate::android::theme::motion::{CONTAINER_MS, SpringSpec};
 use crate::geometry::Rect;
-
-const CONTAINER_DURATION: Millis = 220;
 
 #[derive(Default)]
 pub struct ContainerTransition {
@@ -11,7 +10,7 @@ pub struct ContainerTransition {
 impl ContainerTransition {
     pub fn progress(&mut self, now: Millis) -> f32 {
         let start = *self.started.get_or_insert(now);
-        fast_out_slow_in((now - start) as f32 / CONTAINER_DURATION as f32)
+        fast_out_slow_in((now - start) as f32 / CONTAINER_MS as f32)
     }
 }
 
@@ -45,10 +44,11 @@ impl Spring {
         }
     }
 
-    pub fn step(&mut self, target: f32, seconds: f32, damping: f32, stiffness: f32) -> bool {
+    pub fn step(&mut self, target: f32, seconds: f32, spec: SpringSpec) -> bool {
         if self.value == target && self.velocity == 0.0 {
             return false;
         }
+        let SpringSpec { damping, stiffness } = spec;
         let w = stiffness.sqrt();
         let a = damping * w;
         let x = self.value - target;

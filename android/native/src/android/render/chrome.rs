@@ -2,7 +2,12 @@ use super::anim::fast_out_slow_in;
 use super::batch::{Batch, Color};
 use super::home::{Millis, Row, Target};
 use super::scene::rim;
-use super::text::{TextPainter, TextStyle};
+use super::text::TextPainter;
+use crate::android::theme::{
+    color, effects,
+    layout::{self, ambient, default_hint as hint_spec, dock, greeting, top_bar as top},
+    motion, typography as type_spec,
+};
 use crate::geometry::{Edge, Point, Rect, Size, smooth_rect};
 
 const PERIODS: [(&str, [&str; 3]); 5] = [
@@ -50,7 +55,6 @@ const PERIODS: [(&str, [&str; 3]); 5] = [
 
 const REMOTE_HINT: &str = "按 OK 浏览应用 · 菜单键调整设置";
 pub const DEFAULT_HINT: &str = "未设为默认桌面 · 按菜单键设置";
-pub const CLOCK_LABEL: TextStyle = TextStyle::new(15.0, 500, 0.2).shadow(1).alpha(0.96);
 
 pub fn contains(rect: Rect, x: f32, y: f32) -> bool {
     x >= rect.x && x < rect.right() && y >= rect.y && y < rect.bottom()
@@ -83,26 +87,26 @@ fn border(batch: &mut Batch, outline: &[Edge], width: f32, color: Color) {
 
 fn sliders(batch: &mut Batch, cx: f32, cy: f32, size: f32) {
     let (left, top) = (cx - size / 2.0, cy - size / 2.0);
-    for (x, y) in [(0.66, 0.24), (0.38, 0.5), (0.58, 0.76)] {
+    for (x, y) in top::SETTINGS_SLIDERS {
         pill(
             batch,
             Rect::new(
-                left + size * 0.055,
-                top + size * (y - 0.045),
-                size * 0.89,
-                size * 0.09,
+                left + size * top::SLIDER_RAIL_INSET,
+                top + size * (y - top::SLIDER_RAIL_RADIUS),
+                size * (1.0 - 2.0 * top::SLIDER_RAIL_INSET),
+                size * (2.0 * top::SLIDER_RAIL_RADIUS),
             ),
-            Color::rgb(0xffffff, 0.85),
+            Color::rgb(color::WHITE, color::SLIDER_RAIL_ALPHA),
         );
         pill(
             batch,
             Rect::new(
-                left + size * (x - 0.13),
-                top + size * (y - 0.13),
-                size * 0.26,
-                size * 0.26,
+                left + size * (x - top::SLIDER_KNOB_RADIUS),
+                top + size * (y - top::SLIDER_KNOB_RADIUS),
+                size * (2.0 * top::SLIDER_KNOB_RADIUS),
+                size * (2.0 * top::SLIDER_KNOB_RADIUS),
             ),
-            Color::rgb(0xffffff, 0.92),
+            Color::rgb(color::WHITE, color::SLIDER_KNOB_ALPHA),
         );
     }
 }
@@ -159,20 +163,19 @@ impl Layout {
         let (w, h) = (size.width as f32, size.height as f32);
         self.viewport = size;
         self.density = density;
-        // Retain px → dp → design scale for Android's font hinting.
-        self.ui_scale = ((w / density) / 1280.0)
-            .min((h / density) / 720.0)
-            .clamp(0.5, 2.5);
+        self.ui_scale = layout::ui_scale(size, density);
         self.unit = density * self.ui_scale;
-        self.tile_width = self.px(128.0).max(1.0);
-        self.tile_height = self.px(76.8).max(1.0);
+        self.tile_width = self.px(dock::TILE_WIDTH).max(1.0);
+        self.tile_height = self.px(dock::TILE_HEIGHT).max(1.0);
         let width = w.min(
             count as f32 * self.tile_width
-                + (count - 1) as f32 * self.px(18.0)
-                + 2.0 * self.px(22.0),
+                + (count - 1) as f32 * self.px(dock::TILE_GAP)
+                + 2.0 * self.px(dock::PADDING_X),
         );
-        let height = self.tile_height + 2.0 * self.px(20.0);
-        let bottom = (h / 6.0 - 58.4 * self.unit).max(16.0 * self.unit).round();
+        let height = self.tile_height + 2.0 * self.px(dock::PADDING_Y);
+        let bottom = (h / dock::BOTTOM_DIVISOR - dock::BOTTOM_OFFSET * self.unit)
+            .max(dock::MIN_BOTTOM * self.unit)
+            .round();
         self.panel = if count > 0 {
             Rect::new(
                 ((w - width) / 2.0).round(),
@@ -186,7 +189,8 @@ impl Layout {
     }
 
     pub fn tile(&self, index: i32) -> Rect {
-        let offset = self.px(22.0) + index as f32 * (self.tile_width + self.px(18.0));
+        let offset =
+            self.px(dock::PADDING_X) + index as f32 * (self.tile_width + self.px(dock::TILE_GAP));
         let x = if self.rtl {
             self.panel.w - offset - self.tile_width
         } else {
@@ -194,7 +198,7 @@ impl Layout {
         };
         Rect::new(
             self.panel.x + x,
-            self.panel.y + self.px(20.0),
+            self.panel.y + self.px(dock::PADDING_Y),
             self.tile_width,
             self.tile_height,
         )
@@ -266,7 +270,7 @@ impl Greeting {
         if self.previous.is_none() {
             return false;
         }
-        if now - self.changed >= 650 {
+        if now - self.changed >= motion::GREETING_FADE_IN_MS {
             self.previous = None;
         }
         true
@@ -286,16 +290,16 @@ impl Greeting {
         l: &mut Layout,
         now: Millis,
     ) {
-        let x = l.px(60.0);
-        let mut y = l.px(66.0);
+        let x = l.px(greeting::START);
+        let mut y = l.px(greeting::TOP);
         let viewport = l.viewport.width as f32;
         let rtl = l.rtl;
-        let width = l.px(780.0).min(viewport - x).max(1.0) as i32;
+        let width = l.px(greeting::MAX_WIDTH).min(viewport - x).max(1.0) as i32;
         let tag = text.get(
             &format!("HYDROGEN · {}", PERIODS[self.current / 3].0),
-            TextStyle::new(12.0, 500, 3.2).shadow(1).alpha(0.92),
+            type_spec::GREETING_TAG,
         );
-        let dash = l.px(2.0);
+        let dash = l.px(greeting::DASH_HEIGHT);
         let start = |w, inset| {
             if rtl {
                 viewport - x - inset - w
@@ -306,15 +310,21 @@ impl Greeting {
         pill(
             batch,
             Rect::new(
-                start(l.px(20.0), 0.0),
+                start(l.px(greeting::DASH_WIDTH), 0.0),
                 y + ((tag.h - dash) / 2.0).round(),
-                l.px(20.0),
+                l.px(greeting::DASH_WIDTH),
                 dash,
             ),
-            Color::rgb(0x6be9d2, 1.0),
+            Color::rgb(color::ACCENT, 1.0),
         );
-        tag.draw(batch, start(tag.w, l.px(20.0) + l.px(10.0)), y, 1.0, 1.0);
-        y += tag.h + l.px(14.0);
+        tag.draw(
+            batch,
+            start(tag.w, l.px(greeting::DASH_WIDTH) + l.px(greeting::TAG_GAP)),
+            y,
+            1.0,
+            1.0,
+        );
+        y += tag.h + l.px(greeting::TITLE_GAP);
 
         let mut phrase = |id: usize, opacity: f32, slide: f32| {
             if opacity <= 0.0 {
@@ -334,68 +344,73 @@ impl Greeting {
                         &line[end..],
                     )
                 });
-            let title = text.fit(
-                head,
-                TextStyle::new(46.0, 700, 0.4).shadow(3).line_height(54.0),
-                width,
-                2,
-            );
-            let hint = text.fit(
-                REMOTE_HINT,
-                TextStyle::new(15.0, 400, 0.4).shadow(1).alpha(0.84),
-                width,
-                1,
-            );
-            let tail = (!tail.is_empty()).then(|| {
-                text.fit(
-                    tail,
-                    TextStyle::new(36.0, 700, 0.4).shadow(3).line_height(46.0),
-                    width,
-                    2,
-                )
-            });
-            let group = title.h + tail.map_or(0.0, |img| l.px(4.0) + img.h) + l.px(10.0) + hint.h;
+            let title = text.fit(head, type_spec::GREETING_TITLE, width, 2);
+            let hint = text.fit(REMOTE_HINT, type_spec::HOME_HINT, width, 1);
+            let tail = (!tail.is_empty())
+                .then(|| text.fit(tail, type_spec::GREETING_CONTINUATION, width, 2));
+            let group = title.h
+                + tail.map_or(0.0, |img| l.px(greeting::CONTINUATION_GAP) + img.h)
+                + l.px(greeting::HINT_GAP)
+                + hint.h;
             if id == self.current {
                 let w = title
                     .w
                     .max(hint.w)
                     .max(tail.map_or(0.0, |img| img.w))
-                    .max(tag.w + l.px(20.0) + l.px(10.0));
-                l.greeting_bounds = Rect::new(start(w, 0.0), l.px(66.0), w, y + group - l.px(66.0));
+                    .max(tag.w + l.px(greeting::DASH_WIDTH) + l.px(greeting::TAG_GAP));
+                l.greeting_bounds = Rect::new(
+                    start(w, 0.0),
+                    l.px(greeting::TOP),
+                    w,
+                    y + group - l.px(greeting::TOP),
+                );
             }
-            let mut top = y + slide * group / 14.0;
+            let mut top = y + slide * group * motion::GREETING_SLIDE_FRACTION;
             title.draw(batch, start(title.w, 0.0), top, opacity, 1.0);
             top += title.h;
             if let Some(tail) = tail {
-                top += l.px(4.0);
+                top += l.px(greeting::CONTINUATION_GAP);
                 tail.draw(batch, start(tail.w, 0.0), top, opacity, 1.0);
                 top += tail.h;
             }
-            hint.draw(batch, start(hint.w, 0.0), top + l.px(10.0), opacity, 1.0);
+            hint.draw(
+                batch,
+                start(hint.w, 0.0),
+                top + l.px(greeting::HINT_GAP),
+                opacity,
+                1.0,
+            );
         };
         let age = (now - self.changed) as f32;
         if let Some(previous) = self.previous {
-            phrase(previous, 1.0 - fast_out_slow_in(age / 260.0), 0.0);
+            phrase(
+                previous,
+                1.0 - fast_out_slow_in(age / motion::GREETING_FADE_OUT_MS),
+                0.0,
+            );
         }
         let enter = if self.previous.is_none() {
             1.0
         } else {
-            fast_out_slow_in(age / 650.0)
+            fast_out_slow_in(age / motion::GREETING_FADE_IN_MS as f32)
         };
         phrase(self.current, enter, 1.0 - enter);
     }
 }
 
 pub fn top_bar_rects(l: &Layout, label_width: f32) -> [Rect; 2] {
-    let h = l.px(42.0);
-    let y = l.px(26.0);
-    let end = l.viewport.width as f32 - l.px(56.0);
-    let w = 2.0 * l.px(18.0) + l.px(18.0) + l.px(10.0) + label_width;
-    let mut clock = Rect::new(end - h - l.px(14.0) - w, y, w, h);
+    let h = l.px(top::HEIGHT);
+    let y = l.px(top::TOP);
+    let end = l.viewport.width as f32 - l.px(top::END);
+    let w = 2.0 * l.px(top::CLOCK_PADDING)
+        + l.px(top::CLOCK_ICON)
+        + l.px(top::CLOCK_LABEL_GAP)
+        + label_width;
+    let mut clock = Rect::new(end - h - l.px(top::GAP) - w, y, w, h);
     let mut badge = Rect::new(end - h, y, h, h);
     if l.rtl {
         badge.x = l.viewport.width as f32 - end;
-        clock.x = badge.x + h + l.px(14.0);
+        clock.x = badge.x + h + l.px(top::GAP);
     }
     [clock, badge]
 }
@@ -409,50 +424,63 @@ pub fn top_bar(
     ring: [f32; 2],
     glass: [u32; 2],
 ) {
-    let label = text.get(&clock.top, CLOCK_LABEL);
+    let label = text.get(&clock.top, type_spec::TOP_CLOCK);
     let [clock_bounds, badge_bounds] = top_bar_rects(l, label.w);
     l.clock = clock_bounds;
     l.badge = badge_bounds;
     for (i, r) in [clock_bounds, badge_bounds].into_iter().enumerate() {
         let start = batch.mark();
         let path = smooth_rect(r, r.h / 2.0, 0.0);
-        batch.shape(r, &path, Color::rgb(0xffffff, 1.0), glass[i]);
+        batch.shape(r, &path, Color::texture(1.0), glass[i]);
         rim(batch, r, &path, l.density, 0.0, 1.0);
         if ring[i] > 0.01 {
-            border(batch, &path, 3.0 * l.density, Color::rgb(0xffffff, ring[i]));
+            border(
+                batch,
+                &path,
+                effects::TOP_BAR_RING_WIDTH_DP * l.density,
+                Color::rgb(color::WHITE, ring[i]),
+            );
         }
         let center = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
         if i == 1 {
-            sliders(batch, center.x, center.y, (r.h * 0.52).round());
+            sliders(
+                batch,
+                center.x,
+                center.y,
+                (r.h * top::SETTINGS_ICON_RATIO).round(),
+            );
         } else {
-            let radius = l.px(18.0) / 2.0;
+            let radius = l.px(top::CLOCK_ICON) / 2.0;
             let cx = if l.rtl {
-                r.right() - l.px(18.0) - radius
+                r.right() - l.px(top::CLOCK_PADDING) - radius
             } else {
-                r.x + l.px(18.0) + radius
+                r.x + l.px(top::CLOCK_PADDING) + radius
             };
             let cy = center.y;
-            let mint = Color::rgb(0x6be9d2, 0.96);
-            let diameter = 2.0 * 0.93 * radius;
+            let mint = Color::rgb(color::ACCENT, color::CLOCK_ICON_ALPHA);
+            let diameter = 2.0 * top::CLOCK_OUTLINE_RATIO * radius;
             let circle = Rect::new(cx - diameter / 2.0, cy - diameter / 2.0, diameter, diameter);
             border(
                 batch,
                 &smooth_rect(circle, diameter / 2.0, 0.0),
-                0.14 * radius,
+                top::CLOCK_STROKE_RATIO * radius,
                 mint,
             );
-            let pen = 0.14 * radius;
+            let pen = top::CLOCK_STROKE_RATIO * radius;
             pill(
                 batch,
                 Rect::new(
                     cx - pen / 2.0,
-                    cy - radius * 0.48 - pen / 2.0,
+                    cy - radius * top::CLOCK_MINUTE_HAND - pen / 2.0,
                     pen,
-                    radius * 0.48 + pen,
+                    radius * top::CLOCK_MINUTE_HAND + pen,
                 ),
                 mint,
             );
-            let hand = Point::new(radius * 0.4, radius * 0.1);
+            let hand = Point::new(
+                radius * top::CLOCK_HOUR_HAND[0],
+                radius * top::CLOCK_HOUR_HAND[1],
+            );
             let len = hand.length();
             let dir = hand * (1.0 / len);
             let normal = Point::new(-dir.y, dir.x);
@@ -474,9 +502,9 @@ pub fn top_bar(
             label.draw(
                 batch,
                 if l.rtl {
-                    r.x + l.px(18.0)
+                    r.x + l.px(top::CLOCK_PADDING)
                 } else {
-                    cx + radius + l.px(10.0)
+                    cx + radius + l.px(top::CLOCK_LABEL_GAP)
                 },
                 r.y + (r.h - label.h) / 2.0,
                 1.0,
@@ -496,20 +524,30 @@ pub fn default_hint(
     if opacity <= 0.0 {
         return;
     }
-    let hint = text.get(DEFAULT_HINT, TextStyle::new(11.0, 400, 0.2).alpha(0.86));
-    let (h, dot, pad, gap) = (l.px(32.0), l.px(6.0), l.px(14.0), l.px(8.0));
+    let hint = text.get(DEFAULT_HINT, type_spec::DEFAULT_HINT);
+    let (h, dot, pad, gap) = (
+        l.px(hint_spec::HEIGHT),
+        l.px(hint_spec::DOT),
+        l.px(hint_spec::PADDING),
+        l.px(hint_spec::GAP),
+    );
     let w = 2.0 * pad + dot + gap + hint.w;
     let x = ((l.viewport.width as f32 - w) / 2.0).round();
-    let y = l.px(30.0);
+    let y = l.px(hint_spec::TOP);
     let rect = Rect::new(x, y, w, h);
     l.hint_bounds = rect;
     let path = smooth_rect(rect, h / 2.0, 0.0);
-    batch.shape(rect, &path, Color::rgb(0x06222e, 0.62 * opacity), 0);
+    batch.shape(
+        rect,
+        &path,
+        Color::rgb(color::GLASS_TINT, color::DEFAULT_HINT_FILL * opacity),
+        0,
+    );
     border(
         batch,
         &path,
-        l.density,
-        Color::rgb(0xffffff, 0.20 * opacity),
+        effects::HINT_RING_WIDTH_DP * l.density,
+        Color::rgb(color::WHITE, color::DEFAULT_HINT_STROKE * opacity),
     );
     pill(
         batch,
@@ -519,7 +557,7 @@ pub fn default_hint(
             dot,
             dot,
         ),
-        Color::rgb(0x6be9d2, opacity),
+        Color::rgb(color::ACCENT, opacity),
     );
     hint.draw(
         batch,
@@ -538,18 +576,23 @@ pub fn ambient_clock(
     locked: bool,
     opacity: f32,
 ) {
-    let period = text.get(&clock.period, TextStyle::new(15.0, 500, 4.0).alpha(0.55));
-    let time = text.get(&clock.time, TextStyle::new(112.0, 300, 1.0).alpha(0.95));
-    let date = text.get(&clock.date, TextStyle::new(16.0, 400, 1.0).alpha(0.48));
+    let period = text.get(&clock.period, type_spec::AMBIENT_PERIOD);
+    let time = text.get(&clock.time, type_spec::AMBIENT_TIME);
+    let date = text.get(&clock.date, type_spec::AMBIENT_DATE);
     let hint = text.get(
         if locked {
             "已锁定 · 按任意键解锁"
         } else {
             "按任意键继续"
         },
-        TextStyle::new(11.0, 400, 0.6).alpha(0.35),
+        type_spec::AMBIENT_HINT,
     );
-    let height = period.h + l.px(6.0) + time.h + l.px(10.0) + date.h + l.px(10.0);
+    let height = period.h
+        + l.px(ambient::PERIOD_GAP)
+        + time.h
+        + l.px(ambient::DATE_GAP)
+        + date.h
+        + l.px(ambient::GROUP_BOTTOM_SPACE);
     let y = ((l.viewport.height as f32 - height) / 2.0).round();
     let mut line = |img: super::text::TextImage, top| {
         img.draw(
@@ -561,8 +604,11 @@ pub fn ambient_clock(
         );
     };
     line(period, y);
-    let y = y + period.h + l.px(6.0);
+    let y = y + period.h + l.px(ambient::PERIOD_GAP);
     line(time, y);
-    line(date, y + time.h + l.px(10.0));
-    line(hint, l.viewport.height as f32 - l.px(42.0) - hint.h);
+    line(date, y + time.h + l.px(ambient::DATE_GAP));
+    line(
+        hint,
+        l.viewport.height as f32 - l.px(ambient::HINT_BOTTOM) - hint.h,
+    );
 }

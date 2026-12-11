@@ -22,6 +22,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.hydrogen.launcher.data.AppItem
 import com.hydrogen.launcher.data.AppRepository
 import com.hydrogen.launcher.data.LauncherApps
+import com.hydrogen.launcher.data.NativeData
 import com.hydrogen.launcher.data.updater.AppUpdateManager
 import com.hydrogen.launcher.render.LauncherController
 import com.hydrogen.launcher.render.LauncherView
@@ -31,8 +32,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
 
@@ -104,10 +103,8 @@ class MainActivity : ComponentActivity() {
 
     private fun updateViewport(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
-        // The library tile at its focused size in the 1280 × 720 layout.
         val density = resources.displayMetrics.density
-        val scale = min(width / (1280f * density), height / (720f * density)).coerceIn(0.5f, 2.5f)
-        preload((200f * scale * density).roundToInt().coerceIn(240, 1200))
+        preload(NativeData.artworkWidthForViewport(width, height, density))
     }
 
     private fun preload(width: Int, refresh: Boolean = false) {

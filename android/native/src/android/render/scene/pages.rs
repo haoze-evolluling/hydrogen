@@ -1,6 +1,6 @@
-use super::{Node, SCRIM, Scene, UNIT_UV, on};
+use super::{Node, Scene, UNIT_UV, on};
 use crate::android::render::{
-    batch::{Batch, Color},
+    batch::{Batch, Color, alpha_stops},
     chrome::{ClockText, Layout, top_bar},
     gl,
     glass::GlassParams,
@@ -8,7 +8,13 @@ use crate::android::render::{
     home::{Millis, Page},
     panels::{EDITOR_LABELS, QuickSettings, SETTINGS_COUNT, draw_panel},
     shader,
-    text::{TextPainter, TextStyle},
+    text::{TextMode, TextPainter},
+};
+use crate::android::theme::{
+    color,
+    effects::{self, glass},
+    layout::{library, panel, picker},
+    motion, typography,
 };
 use crate::desktop::BlurMode;
 use crate::geometry::{Point, Rect, Size, smooth_rect, wallpaper_region_uv};
@@ -27,14 +33,22 @@ fn header(
 ) {
     let img = t.get(
         title,
-        TextStyle::new(if g.picker { 34.0 } else { 38.0 }, 700, 0.5).shadow(if g.picker {
-            0
+        if g.picker {
+            typography::PICKER_TITLE
         } else {
-            3
-        }),
+            typography::LIBRARY_TITLE
+        },
     );
-    let x = l.px(if g.picker { 48.0 } else { 60.0 });
-    let y = l.px(if g.picker { 44.0 } else { 34.0 });
+    let x = l.px(if g.picker {
+        picker::TITLE_START
+    } else {
+        library::TITLE_START
+    });
+    let y = l.px(if g.picker {
+        picker::TITLE_TOP
+    } else {
+        library::TITLE_TOP
+    });
     let align = |w| {
         if l.rtl {
             l.viewport.width as f32 - x - w
@@ -54,14 +68,21 @@ fn header(
     };
     let subtitle = t.get(
         label,
-        TextStyle::new(12.5, 400, 0.3)
-            .shadow(if g.picker { 0 } else { 1 })
-            .alpha(if g.picker { 0.72 } else { 0.84 }),
+        if g.picker {
+            typography::PICKER_HINT
+        } else {
+            typography::LIBRARY_HINT
+        },
     );
     subtitle.draw(
         b,
         align(subtitle.w),
-        y + img.h + l.px(if g.picker { 10.0 } else { 8.0 }),
+        y + img.h
+            + l.px(if g.picker {
+                picker::SUBTITLE_GAP
+            } else {
+                library::SUBTITLE_GAP
+            }),
         1.0,
         1.0,
     );
@@ -93,12 +114,18 @@ fn draw_grid(b: &Batch, g: &Grid, l: &Layout, viewport: Size, shift: f32, alpha:
 
 pub(super) fn overlay_shadow(b: &mut Batch, bounds: Rect, radius: f32, density: f32, alpha: f32) {
     let path = smooth_rect(bounds, radius, 0.0);
-    b.shape(bounds, &path, Color::rgb(0, 0.16 * alpha), 0);
+    let shadow = effects::PANEL_SHADOW;
+    b.shape(
+        bounds,
+        &path,
+        Color::rgb(color::BLACK, effects::PANEL_CONTACT_SHADOW_ALPHA * alpha),
+        0,
+    );
     b.band(
         &path,
-        Point::new(0.0, 12.0 * density),
-        [0.0, 36.0 * density],
-        |_| Color::rgb(0, 0.20 * alpha),
+        Point::new(0.0, shadow.offset_y_dp * density),
+        [0.0, shadow.spread_dp * density],
+        |_| Color::rgb(color::BLACK, shadow.alpha * alpha),
         [1.0, 0.0],
     );
 }
@@ -120,7 +147,7 @@ impl Scene {
                 height: bounds.h as i32,
             },
             density: l.density,
-            radius: l.px(if quick { 32.0 } else { 28.0 }),
+            radius: l.px(panel::RADIUS),
             focus_x: if quick { self.quick.light_x.value } else { 0.0 },
             focus_y: if quick { self.quick.light_y.value } else { 0.0 },
             focus_alpha: on(quick),
@@ -128,7 +155,7 @@ impl Scene {
             blur_mode,
             // Panels cover bright wallpapers, so they wash darker than the
             // dock to keep white labels readable.
-            dim: if quick { 0.82 } else { 0.80 },
+            dim: glass::PANEL_DIM,
         }
     }
 
@@ -150,11 +177,11 @@ impl Scene {
         let layout = self.layout;
         let l = &layout;
         let mut changed = false;
-        t.flags = 16;
+        t.mode = TextMode::Page;
         if self.library > 0.0 || self.library_visible() {
-            self.library_grid.top = l.px(108.0);
+            self.library_grid.top = l.px(library::GRID_TOP);
             self.library_grid.row_extra =
-                l.px(40.0) + t.get("应用", TextStyle::new(12.0, 400, 0.0).shadow(2)).h;
+                l.px(library::GRID_LABEL_SPACE) + t.get("应用", typography::GRID_LABEL).h;
             changed |= self.library_grid.step(dt, now, l);
         }
         let page = self.home.page;
@@ -162,7 +189,7 @@ impl Scene {
         if overlay {
             self.shown_overlay = page;
         }
-        t.flags = 48;
+        t.mode = TextMode::Panel;
         if !self.step_dock_transition(t, dt, now, blur_mode) {
             return false;
         }
@@ -170,13 +197,21 @@ impl Scene {
             changed |= self.overlay_alpha.step(
                 on(overlay),
                 dt,
-                if page == Page::Home { 0.18 } else { 0.22 },
+                if page == Page::Home {
+                    motion::OVERLAY_FADE_OUT
+                } else {
+                    motion::OVERLAY_FADE_IN
+                },
             );
         }
         changed |= self.picker_alpha.step(
             on(page == Page::Picker),
             dt,
-            if page == Page::Home { 0.16 } else { 0.22 },
+            if page == Page::Home {
+                motion::PICKER_FADE_OUT
+            } else {
+                motion::OVERLAY_FADE_IN
+            },
         );
         if !self.step_card_transition(t, now, blur_mode) {
             return false;
@@ -201,22 +236,22 @@ impl Scene {
             }
         }
         if self.picker_alpha.value > 0.0 {
-            t.flags = 48;
-            self.picker_grid.top = l.px(80.0)
-                + t.get(self.picker_title(), TextStyle::new(34.0, 700, 0.5)).h
-                + t.get(PICKER_HINT, TextStyle::new(12.5, 400, 0.3)).h;
-            t.flags = 16;
+            t.mode = TextMode::Panel;
+            self.picker_grid.top = l.px(picker::GRID_TOP)
+                + t.get(self.picker_title(), typography::PICKER_TITLE).h
+                + t.get(PICKER_HINT, typography::PICKER_HINT).h;
+            t.mode = TextMode::Page;
             self.picker_grid.row_extra =
-                l.px(30.0) + t.get("应用", TextStyle::new(12.0, 400, 0.0).shadow(2)).h;
+                l.px(picker::GRID_LABEL_SPACE) + t.get("应用", typography::GRID_LABEL).h;
             changed |= self.picker_grid.step(dt, now, l);
         }
-        t.flags = 0;
+        t.mode = TextMode::Default;
         self.dirty |= changed;
         !t.env.exception_check().unwrap_or(true)
     }
 
     pub(super) fn record_pages(&mut self, t: &mut TextPainter<'_, '_>, now: Millis) -> bool {
-        t.flags = 16;
+        t.mode = TextMode::Page;
         for b in [
             &mut self.page_chrome,
             &mut self.grid_batch,
@@ -240,8 +275,8 @@ impl Scene {
                 top_glass,
             );
             if self.library_grid.loaded && self.library_grid.items.is_empty() {
-                t.flags = 48;
-                let empty = t.get(EMPTY_LIBRARY, TextStyle::new(16.0, 400, 0.0).alpha(0.5));
+                t.mode = TextMode::Panel;
+                let empty = t.get(EMPTY_LIBRARY, typography::LIBRARY_EMPTY);
                 empty.draw(
                     &mut self.page_chrome,
                     (l.viewport.width as f32 - empty.w) / 2.0,
@@ -249,7 +284,7 @@ impl Scene {
                     1.0,
                     1.0,
                 );
-                t.flags = 16;
+                t.mode = TextMode::Page;
             }
             if !self
                 .library_grid
@@ -258,55 +293,41 @@ impl Scene {
                 return false;
             }
         }
-        t.flags = 48;
+        t.mode = TextMode::Panel;
         if let Some(frame) = self.dock_frame() {
             self.record_dock_transition(t, frame);
         } else if self.card_transition.is_some() {
             self.record_card_transition(t);
         } else if self.overlay_alpha.value > 0.0 {
             let l = &self.layout;
-            let settings = self.shown_overlay == Page::Panel;
             let b = &mut self.overlay_batch;
             if self.shown_overlay != Page::Options || !self.options.wallpaper_preview {
-                b.fill(
-                    l.screen(),
-                    Color::rgb(SCRIM, if settings { 0.4 } else { 0.42 }),
-                );
+                b.fill(l.screen(), Color::rgb(color::SCRIM, glass::PANEL_SCRIM));
             }
             let p = self.overlay_bounds;
-            let radius = l.px(if settings { 32.0 } else { 28.0 });
+            let radius = l.px(panel::RADIUS);
             overlay_shadow(b, p, radius, l.density, 1.0);
-            let texture = self.overlay_glass.texture();
+            draw_panel(b, p, radius, l.density, self.overlay_glass.texture());
             match self.shown_overlay {
-                Page::Panel => {
-                    draw_panel(b, p, radius, l.density, texture);
-                    self.quick.draw(b, t, l, p, &self.clock, None);
-                }
-                Page::Options => {
-                    draw_panel(b, p, radius, l.density, texture);
-                    self.options.draw(b, t, l, p, None);
-                }
-                _ => self.editor.draw(b, t, l, p, texture),
+                Page::Panel => self.quick.draw(b, t, l, p, &self.clock, None),
+                Page::Options => self.options.draw(b, t, l, p, None),
+                _ => self.editor.draw(b, t, l, p),
             }
         }
         if self.picker_alpha.value > 0.0 {
             let l = &self.layout;
             let title = self.picker_title();
-            t.flags = 48;
+            t.mode = TextMode::Panel;
             self.picker_grid.picker = true;
             let b = &mut self.picker_header;
-            b.fill(l.screen(), Color::rgb(SCRIM, 0.36));
+            b.fill(l.screen(), Color::rgb(color::SCRIM, color::PICKER_SCRIM));
             b.gradient(
                 l.screen(),
                 true,
-                &[
-                    (0.0, Color::rgb(SCRIM, 0.40)),
-                    (0.40, Color::rgb(SCRIM, 0.16)),
-                    (1.0, Color::rgb(SCRIM, 0.50)),
-                ],
+                &alpha_stops(color::SCRIM, color::PICKER_GRADIENT, 1.0),
             );
             header(b, t, l, &self.picker_grid, title, &self.clock, top_glass);
-            t.flags = 16;
+            t.mode = TextMode::Page;
             if !self
                 .picker_grid
                 .draw(&mut self.picker_batch, t, &mut self.grid_painter, l, now)
@@ -324,7 +345,7 @@ impl Scene {
         ] {
             b.upload();
         }
-        t.flags = 0;
+        t.mode = TextMode::Default;
         !t.env.exception_check().unwrap_or(true) && shader::check("record native pages")
     }
 
@@ -389,7 +410,7 @@ impl Scene {
                     false,
                 ));
                 if library && g.loaded && g.items.is_empty() {
-                    let (w, h) = (l.px(200.0), l.px(38.0));
+                    let (w, h) = (l.px(library::EMPTY_WIDTH), l.px(library::EMPTY_HEIGHT));
                     nodes.push(Node::new(
                         99,
                         EMPTY_LIBRARY,
@@ -405,10 +426,7 @@ impl Scene {
                     ));
                 }
                 for i in g.visible_range(l) {
-                    let mut r = g.cell(i, l);
-                    let bottom = (r.bottom() + l.px(30.0)).min(clip.bottom());
-                    r.y = r.y.max(clip.y);
-                    r.h = bottom - r.y;
+                    let r = g.hit_bounds(i, l);
                     if r.h > 0.0 {
                         nodes.push(Node::new(
                             101 + i,
@@ -439,13 +457,7 @@ impl Scene {
                     ));
                 }
                 if self.quick.data.stage != 0 {
-                    let tile = self.quick.tile(l, p, 4);
-                    let strip = Rect::new(
-                        p.x + l.px(36.0),
-                        tile.y + l.px(124.0),
-                        l.px(848.0),
-                        self.quick.status_height - l.px(16.0),
-                    );
+                    let strip = self.quick.status_rect(l, p);
                     nodes.push(Node::new(
                         110,
                         &self.quick.data.detail,
@@ -461,10 +473,10 @@ impl Scene {
                     nodes.push(Node::new(
                         100 + i as i32,
                         label,
-                        self.editor.row(l, self.overlay_bounds, i as i32),
+                        self.editor.row(i),
                         self.editor.enabled[i],
                         false,
-                        i as i32 == self.editor.index,
+                        self.editor.enabled[i] && i as i32 == self.editor.index,
                     ));
                 }
             }

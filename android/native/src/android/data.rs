@@ -6,11 +6,24 @@ mod platform;
 mod repository;
 mod usage;
 
+use super::theme::layout;
 use super::{Result, call, java_strings, string, text_field};
+use crate::geometry::Size;
 use jni::JNIEnv;
 use jni::objects::{JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jint, jobject, jobjectArray};
+use jni::sys::{jboolean, jfloat, jint, jobject, jobjectArray};
 use std::ptr::null_mut;
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_data_NativeData_artworkWidthForViewport(
+    _: JNIEnv<'_>,
+    _: JObject<'_>,
+    width: jint,
+    height: jint,
+    density: jfloat,
+) -> jint {
+    layout::artwork_width(Size { width, height }, density)
+}
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_data_NativeData_load<'local>(

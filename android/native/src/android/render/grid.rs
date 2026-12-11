@@ -4,17 +4,20 @@ use super::{
     chrome::{Layout, contains},
     home::{DOWN, LEFT, Millis, RIGHT, UP},
     shader,
-    text::{TextPainter, TextStyle},
+    text::TextPainter,
     tile::{Tile, TilePainter},
+};
+use crate::android::theme::{
+    color,
+    layout::{TILE_ASPECT, grid as spec},
+    motion, typography,
 };
 use crate::geometry::{Rect, smooth_rect};
 use jni::JNIEnv;
 use jni::objects::GlobalRef;
 use std::ops::Range;
 
-const STAGGER: Millis = 38;
-const RISE: Millis = 480;
-pub const COLUMNS: i32 = 6;
+pub use spec::COLUMNS;
 
 pub fn upload_cover(env: &mut JNIEnv<'_>, path: &str) -> jni::errors::Result<u32> {
     if path.is_empty() {
@@ -70,7 +73,7 @@ impl GridItem {
             custom_cover: false,
             cover_tried: false,
             label_drop: Spring::default(),
-            label_alpha: Spring::at(0.88),
+            label_alpha: Spring::at(color::GRID_LABEL_IDLE),
             caret: Spring::default(),
             push_y: Spring::default(),
         }
@@ -81,7 +84,7 @@ impl GridItem {
         self.label_drop = Spring::default();
         self.caret = Spring::default();
         self.push_y = Spring::default();
-        self.label_alpha = Spring::at(0.88);
+        self.label_alpha = Spring::at(color::GRID_LABEL_IDLE);
     }
 
     fn forget_textures(&mut self) {
@@ -201,14 +204,15 @@ impl Grid {
     }
 
     pub fn cell(&self, at: i32, l: &Layout) -> Rect {
-        let width =
-            (l.viewport.width as f32 - l.px((128 + (COLUMNS - 1) * 24) as f32)) / COLUMNS as f32;
-        let height = width * 0.6;
+        let width = (l.viewport.width as f32
+            - l.px(2.0 * spec::SIDE_PADDING + (COLUMNS - 1) as f32 * spec::COLUMN_GAP))
+            / COLUMNS as f32;
+        let height = width * TILE_ASPECT;
         let col = at % COLUMNS;
         let col = if l.rtl { COLUMNS - 1 - col } else { col };
         Rect::new(
-            l.px(64.0) + col as f32 * (width + l.px(24.0)),
-            self.top + l.px(24.0) + (at / COLUMNS) as f32 * (height + self.row_extra)
+            l.px(spec::SIDE_PADDING) + col as f32 * (width + l.px(spec::COLUMN_GAP)),
+            self.top + l.px(spec::ROW_TOP) + (at / COLUMNS) as f32 * (height + self.row_extra)
                 - self.scroll.value,
             width,
             height,
@@ -233,9 +237,9 @@ impl Grid {
             return 0.0;
         }
         let rows = self.items.len().div_ceil(COLUMNS as usize) as f32;
-        (l.px(80.0)
-            + rows * (self.cell(0, l).h + self.row_extra - l.px(18.0))
-            + (rows - 1.0) * l.px(18.0)
+        (l.px(spec::SCROLL_END_PADDING)
+            + rows * (self.cell(0, l).h + self.row_extra - l.px(spec::ROW_BOTTOM_GAP))
+            + (rows - 1.0) * l.px(spec::ROW_BOTTOM_GAP)
             - self.clip(l).h)
             .max(0.0)
     }
@@ -253,9 +257,9 @@ impl Grid {
             return;
         }
         if self.picker {
-            let bottom = r.y + stride - l.px(18.0);
+            let bottom = r.y + stride - l.px(spec::ROW_BOTTOM_GAP);
             let offset = if r.y >= c.bottom() || bottom <= c.y {
-                r.y - c.y - l.px(24.0)
+                r.y - c.y - l.px(spec::ROW_TOP)
             } else if r.y < c.y {
                 r.y - c.y
             } else if bottom > c.bottom() {
@@ -268,7 +272,7 @@ impl Grid {
         }
         // Repeated keys check the destination viewport while a row is moving.
         let y = r.y + self.scroll.value - self.scroll_target;
-        let bottom = y + stride - l.px(18.0);
+        let bottom = y + stride - l.px(spec::ROW_BOTTOM_GAP);
         if y < c.y {
             self.scroll_target -= ((c.y - y) / stride).ceil() * stride;
         } else if bottom > c.bottom() {
@@ -307,7 +311,9 @@ impl Grid {
             self.reveal_selection = false;
             self.reveal(l);
         }
-        let mut changed = self.scroll.step(self.scroll_target, dt, 0.24);
+        let mut changed = self
+            .scroll
+            .step(self.scroll_target, dt, motion::GRID_SCROLL);
         let position = self.scroll.value.clamp(0.0, limit);
         changed |= position != self.scroll.value;
         self.scroll.value = position;
@@ -319,38 +325,58 @@ impl Grid {
         changed |= self.entrance_end > 0;
         if self.entrance_end > 0
             && (self.scroll_target > 0.0
-                || now - self.entrance_start >= i64::from(self.entrance_end - 1) * STAGGER + RISE)
+                || now - self.entrance_start
+                    >= i64::from(self.entrance_end - 1) * motion::GRID_STAGGER_MS
+                        + motion::GRID_RISE_MS)
         {
             self.entrance_end = 0;
         }
         for i in visible {
             let item = &mut self.items[i as usize];
             let focus = i == self.index;
-            let nudge = focus && now - self.nudge_at < 90;
+            let nudge = focus && now - self.nudge_at < motion::TILE_NUDGE_MS;
             changed |= item
                 .tile
                 .animate(focus, if nudge { self.nudge_x } else { 0 }, dt);
-            changed |= item
-                .label_drop
-                .step(if focus { 8.0 } else { 0.0 }, dt, 0.9, 420.0);
-            changed |= item
-                .label_alpha
-                .step(if focus { 1.0 } else { 0.88 }, dt, 0.9, 400.0);
-            changed |= item
-                .caret
-                .step(if focus { 0.9 } else { 0.0 }, dt, 0.9, 520.0);
-            changed |= item.push_y.step(
-                if nudge {
-                    self.nudge_y as f32 * 14.0
+            changed |= item.label_drop.step(
+                if focus {
+                    motion::GRID_LABEL_FOCUS_DROP
                 } else {
                     0.0
                 },
                 dt,
-                0.65,
-                520.0,
+                motion::GRID_LABEL_DROP,
+            );
+            changed |= item.label_alpha.step(
+                if focus { 1.0 } else { color::GRID_LABEL_IDLE },
+                dt,
+                motion::GRID_LABEL_ALPHA,
+            );
+            changed |= item.caret.step(
+                if focus { color::GRID_CARET } else { 0.0 },
+                dt,
+                motion::FOCUS_RING,
+            );
+            changed |= item.push_y.step(
+                if nudge {
+                    self.nudge_y as f32 * motion::TILE_NUDGE_DISTANCE
+                } else {
+                    0.0
+                },
+                dt,
+                motion::TILE_NUDGE,
             );
         }
         changed
+    }
+
+    pub fn hit_bounds(&self, at: i32, l: &Layout) -> Rect {
+        let clip = self.clip(l);
+        let mut cell = self.cell(at, l);
+        let bottom = (cell.bottom() + l.px(spec::LABEL_HIT_HEIGHT)).min(clip.bottom());
+        cell.y = cell.y.max(clip.y);
+        cell.h = bottom - cell.y;
+        cell
     }
 
     pub fn hit(&self, x: f32, y: f32, l: &Layout) -> i32 {
@@ -359,11 +385,7 @@ impl Grid {
             return -1;
         }
         self.visible_range(l)
-            .find(|&i| {
-                let mut r = self.cell(i, l);
-                r.h += l.px(30.0);
-                contains(r, x, y)
-            })
+            .find(|&i| contains(self.hit_bounds(i, l), x, y))
             .unwrap_or(-1)
     }
 
@@ -393,7 +415,7 @@ impl Grid {
         for i in visible {
             let mut r = self.cell(i, l);
             let item = &mut self.items[i as usize];
-            if r.bottom() + l.px(40.0) < clip.y || r.y > clip.bottom() {
+            if r.bottom() + l.px(spec::LABEL_DRAW_MARGIN) < clip.y || r.y > clip.bottom() {
                 continue;
             }
             if !item.upload(text.env) {
@@ -401,9 +423,12 @@ impl Grid {
             }
             let mut alpha = 1.0;
             if i < self.entrance_end {
-                let elapsed = (now - self.entrance_start - i64::from(i) * STAGGER) as f32;
-                alpha = fast_out_slow_in(elapsed / 420.0);
-                r.y += 16.0 * l.density * (1.0 - fast_out_slow_in(elapsed / RISE as f32));
+                let elapsed =
+                    (now - self.entrance_start - i64::from(i) * motion::GRID_STAGGER_MS) as f32;
+                alpha = fast_out_slow_in(elapsed / motion::GRID_FADE_MS);
+                r.y += motion::GRID_RISE_DP
+                    * l.density
+                    * (1.0 - fast_out_slow_in(elapsed / motion::GRID_RISE_MS as f32));
             }
             r.y += item.push_y.value;
             let start = b.mark();
@@ -413,28 +438,36 @@ impl Grid {
             let selected = i == self.index;
             let label = text.fit(
                 &item.tile.label,
-                TextStyle::new(12.0, if selected { 500 } else { 400 }, 0.0).shadow(2),
-                (r.w - l.px(8.0)) as i32,
+                if selected {
+                    typography::GRID_LABEL_FOCUSED
+                } else {
+                    typography::GRID_LABEL
+                },
+                (r.w - l.px(spec::LABEL_WIDTH_INSET)) as i32,
                 1,
             );
-            let y = r.bottom() + l.px(12.0 + item.label_drop.value);
+            let y = r.bottom() + l.px(spec::LABEL_TOP + item.label_drop.value);
             let opacity = if self.picker {
-                if selected { 1.0 } else { 0.9 }
+                if selected {
+                    1.0
+                } else {
+                    color::PICKER_LABEL_IDLE
+                }
             } else {
                 item.label_alpha.value
             };
             label.draw(b, r.x + (r.w - label.w) / 2.0, y, opacity, 1.0);
             if !self.picker {
                 let caret = Rect::new(
-                    r.x + r.w / 2.0 - l.px(1.0),
-                    y + label.h + l.px(3.0),
-                    l.px(2.0),
-                    l.px(7.0),
+                    r.x + r.w / 2.0 - l.px(spec::CARET_WIDTH * 0.5),
+                    y + label.h + l.px(spec::CARET_GAP),
+                    l.px(spec::CARET_WIDTH),
+                    l.px(spec::CARET_HEIGHT),
                 );
                 b.shape(
                     caret,
-                    &smooth_rect(caret, l.px(1.0), 0.0),
-                    Color::rgb(0xffffff, item.caret.value),
+                    &smooth_rect(caret, l.px(spec::CARET_WIDTH * 0.5), 0.0),
+                    Color::rgb(color::WHITE, item.caret.value),
                     0,
                 );
             }

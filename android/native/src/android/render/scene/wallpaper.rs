@@ -1,4 +1,4 @@
-use super::{Scene, WHITE};
+use super::Scene;
 use crate::android::render::{
     anim::ContainerTransition, batch::Color, glass::WallpaperSample, home::Millis, shader,
 };
@@ -70,7 +70,7 @@ impl Scene {
         if let Some(previous) = self.previous_wallpaper(screen) {
             self.background.rect_uv(
                 screen,
-                Color::rgb(WHITE, previous.opacity),
+                Color::texture(previous.opacity),
                 previous.texture,
                 previous.source,
             );

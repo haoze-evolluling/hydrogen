@@ -7,7 +7,7 @@ mod wallpaper;
 
 use super::{
     anim::{Spring, Tween},
-    batch::{Batch, Color, sample},
+    batch::{Batch, Color, alpha_stops, sample},
     chrome::{self, ClockText, DEFAULT_HINT, Greeting, Layout},
     gl,
     glass::Glass,
@@ -18,6 +18,7 @@ use super::{
     text::TextPainter,
     tile::{Tile, TileKind, TilePainter},
 };
+use crate::android::theme::{color, effects, layout::CONTINUOUS_CORNER, motion};
 use crate::desktop::BlurMode;
 use crate::geometry::{Edge, Point, Rect, Size, smooth_rect, wallpaper_uv};
 use dock::DockTransition;
@@ -26,8 +27,6 @@ use std::ffi::CStr;
 use wallpaper::WallpaperTransition;
 
 const UNIT_UV: Rect = Rect::new(0.0, 0.0, 1.0, 1.0);
-const WHITE: u32 = 0xffffff;
-const SCRIM: u32 = 0x02121c;
 
 pub struct Node {
     pub id: i32,
@@ -203,59 +202,34 @@ impl Default for Scene {
 }
 
 fn screen_scrim(batch: &mut Batch, screen: Rect, opacity: f32) {
-    let ink = |alpha| Color::rgb(SCRIM, alpha * opacity);
     batch.gradient(
         screen,
         true,
-        &[
-            (0.0, ink(0.30)),
-            (0.18, ink(0.06)),
-            (0.50, ink(0.0)),
-            (0.72, ink(0.30)),
-            (0.88, ink(0.58)),
-            (1.0, ink(0.74)),
-        ],
+        &alpha_stops(color::SCRIM, color::HOME_VERTICAL_SCRIM, opacity),
     );
     batch.gradient(
         screen,
         false,
-        &[
-            (0.0, ink(0.50)),
-            (0.18, ink(0.36)),
-            (0.38, ink(0.10)),
-            (0.56, ink(0.0)),
-            (1.0, ink(0.06)),
-        ],
+        &alpha_stops(color::SCRIM, color::HOME_HORIZONTAL_SCRIM, opacity),
     );
 }
 
 fn shadow(batch: &mut Batch, mut bounds: Rect, radius: f32, drop: f32, spread: f32, opacity: f32) {
     bounds.y += drop;
-    let outline = smooth_rect(bounds, radius, 0.6);
-    let black = Color::rgb(0, opacity);
+    let outline = smooth_rect(bounds, radius, CONTINUOUS_CORNER);
+    let black = Color::rgb(color::BLACK, opacity);
     batch.shape(bounds, &outline, black, 0);
     let origin = Point::default();
-    batch.band(
-        &outline,
-        origin,
-        [0.0, spread * 0.35],
-        |_| black,
-        [1.0, 0.58],
-    );
-    batch.band(
-        &outline,
-        origin,
-        [spread * 0.35, spread * 0.7],
-        |_| black,
-        [0.58, 0.18],
-    );
-    batch.band(
-        &outline,
-        origin,
-        [spread * 0.7, spread],
-        |_| black,
-        [0.18, 0.0],
-    );
+    for pair in effects::SHADOW_FALLOFF.windows(2) {
+        let [(inner, inner_alpha), (outer, outer_alpha)] = [pair[0], pair[1]];
+        batch.band(
+            &outline,
+            origin,
+            [inner * spread, outer * spread],
+            |_| black,
+            [inner_alpha, outer_alpha],
+        );
+    }
 }
 
 pub(super) fn rim(
@@ -267,14 +241,19 @@ pub(super) fn rim(
     opacity: f32,
 ) {
     // Split vertical edges at the two internal gradient stops.
+    let mut colors = effects::GLASS_RIM;
+    colors[0].1 += effects::GLASS_RIM_PRESS * press;
+    let stops = alpha_stops(color::WHITE, colors, opacity);
+    let first = colors[1].0;
+    let second = colors[2].0;
     let mut expanded = Vec::new();
     for (i, &a) in path.iter().enumerate() {
         let b = path[(i + 1) % path.len()];
         expanded.push(a);
         let stops = if b.point.y > a.point.y {
-            [0.3, 0.72]
+            [first, second]
         } else {
-            [0.72, 0.3]
+            [second, first]
         };
         for stop in stops {
             let y = r.y + stop * r.h;
@@ -288,20 +267,10 @@ pub(super) fn rim(
             });
         }
     }
-    let paint = |p: Point| {
-        sample(
-            &[
-                (0.0, Color::rgb(WHITE, 0.56 + 0.18 * press)),
-                (0.3, Color::rgb(WHITE, 0.24)),
-                (0.72, Color::rgb(WHITE, 0.12)),
-                (1.0, Color::rgb(WHITE, 0.1)),
-            ],
-            (p.y - r.y) / r.h,
-        )
-        .coverage(opacity)
-    };
-    let c = density.min(1.0);
-    let (inner, outer) = (-density - 0.5, 0.5);
+    let paint = |p: Point| sample(&stops, (p.y - r.y) / r.h);
+    let width = effects::GLASS_RIM_WIDTH_DP * density;
+    let c = width.min(1.0);
+    let (inner, outer) = (-width - 0.5, 0.5);
     let origin = Point::default();
     batch.band(&expanded, origin, [inner, inner + c], paint, [0.0, c]);
     batch.band(&expanded, origin, [inner + c, outer - c], paint, [c; 2]);
@@ -455,30 +424,46 @@ impl Scene {
             self.label_since = now;
             changed = true;
         }
-        if now - self.label_since <= 200 || self.label_animating {
-            self.label_animating = now - self.label_since < 180;
+        if now - self.label_since <= motion::DOCK_LABEL_SETTLE_MS || self.label_animating {
+            self.label_animating = now - self.label_since < motion::DOCK_LABEL_IN_MS;
             changed = true;
         }
         changed |= self
             .focus_position
-            .step(selected.max(0) as f32, dt, 0.82, 380.0);
-        changed |= self.focus_light.step(on(selected >= 0), dt, 0.18);
-        changed |= self.press.step(on(self.home.pressed()), dt, 0.8, 900.0);
+            .step(selected.max(0) as f32, dt, motion::FOCUS_POSITION);
+        changed |= self
+            .focus_light
+            .step(on(selected >= 0), dt, motion::FOCUS_LIGHT_FADE);
+        changed |= self
+            .press
+            .step(on(self.home.pressed()), dt, motion::DOCK_PRESS);
         changed |= self.row_dim.step(
             if self.home.focus.row == Row::Canvas {
                 0.0
             } else {
-                0.05
+                color::HOME_FOCUS_SCRIM
             },
             dt,
-            0.52,
+            motion::HOME_SCRIM_FADE,
         );
         let hint = hint && !self.home.ambient;
-        changed |= self.hint.step(on(hint), dt, if hint { 0.4 } else { 0.2 });
+        changed |= self.hint.step(
+            on(hint),
+            dt,
+            if hint {
+                motion::DEFAULT_HINT_FADE_IN
+            } else {
+                motion::DEFAULT_HINT_FADE_OUT
+            },
+        );
         changed |= self.ambient_alpha.step(
             on(self.home.ambient),
             dt,
-            if self.home.ambient { 0.9 } else { 0.52 },
+            if self.home.ambient {
+                motion::AMBIENT_FADE_IN
+            } else {
+                motion::AMBIENT_FADE_OUT
+            },
         );
         if self.home.ambient {
             self.ambient_locked = self.home.locked;
@@ -486,12 +471,20 @@ impl Scene {
         for i in 0..2 {
             let focus = self.home.page == Page::Home
                 && self.home.focus == Target::new(Row::TopBar, i as i32);
-            changed |= self.top_scale[i].step(if focus { 1.06 } else { 1.0 }, dt, 0.75, 420.0);
-            changed |= self.top_ring[i].step(if focus { 0.95 } else { 0.0 }, dt, 0.9, 520.0);
+            changed |= self.top_scale[i].step(
+                if focus { motion::TOP_FOCUS_SCALE } else { 1.0 },
+                dt,
+                motion::FOCUS_SCALE,
+            );
+            changed |= self.top_ring[i].step(
+                if focus { color::STRONG_FOCUS_RING } else { 0.0 },
+                dt,
+                motion::FOCUS_RING,
+            );
         }
         for (i, tile) in self.tiles.iter_mut().enumerate() {
             let focus = selected == i as i32;
-            let nudge = if focus && now - self.home.nudge_at < 90 {
+            let nudge = if focus && now - self.home.nudge_at < motion::TILE_NUDGE_MS {
                 self.home.nudge_direction
             } else {
                 0
@@ -504,17 +497,18 @@ impl Scene {
     fn record_background(&mut self, screen: Rect, library: f32) {
         self.background.clear();
         self.background
-            .rect(screen, Color::rgb(WHITE, 1.0), self.wallpaper);
+            .rect(screen, Color::texture(1.0), self.wallpaper);
         self.record_previous_wallpaper(screen);
         let b = &mut self.background;
         screen_scrim(b, screen, 1.0 - library);
         b.fill(
             screen,
-            Color::rgb(SCRIM, self.row_dim.value * (1.0 - library)),
+            Color::rgb(color::SCRIM, self.row_dim.value * (1.0 - library)),
         );
         if library > 0.0 {
-            let center = Point::new(screen.w * 0.84, screen.h * 0.06);
-            let radius = screen.w * 0.55;
+            let [x, y] = effects::LIBRARY_GLOW_CENTER;
+            let center = Point::new(screen.w * x, screen.h * y);
+            let radius = screen.w * effects::LIBRARY_GLOW_RADIUS;
             let bloom = Rect::new(
                 center.x - radius,
                 center.y - radius,
@@ -526,19 +520,17 @@ impl Scene {
                 &smooth_rect(bloom, radius, 0.0),
                 |p| {
                     let distance = (p - center).length() / radius;
-                    Color::rgb(0x6be9d2, 0.12 * library * (1.0 - distance).max(0.0))
+                    Color::rgb(
+                        color::ACCENT,
+                        color::LIBRARY_GLOW_ALPHA * library * (1.0 - distance).max(0.0),
+                    )
                 },
                 0,
             );
             b.gradient(
                 screen,
                 true,
-                &[
-                    (0.0, Color::rgb(SCRIM, 0.34 * library)),
-                    (0.26, Color::rgb(SCRIM, 0.14 * library)),
-                    (0.70, Color::rgb(SCRIM, 0.10 * library)),
-                    (1.0, Color::rgb(SCRIM, 0.42 * library)),
-                ],
+                &alpha_stops(color::SCRIM, color::LIBRARY_SCRIM, library),
             );
         }
         b.upload();
@@ -576,18 +568,14 @@ impl Scene {
         self.ambient.clear();
         if self.ambient_alpha.value > 0.0 {
             if self.dark_clock {
-                self.ambient.fill(screen, Color::rgb(0, 1.0));
+                self.ambient.fill(screen, Color::rgb(color::BLACK, 1.0));
             } else {
                 self.ambient
-                    .rect(screen, Color::rgb(WHITE, 1.0), self.wallpaper);
+                    .rect(screen, Color::texture(1.0), self.wallpaper);
                 self.ambient.gradient(
                     screen,
                     true,
-                    &[
-                        (0.0, Color::rgb(0, 0.3)),
-                        (0.55, Color::rgb(0, 0.3)),
-                        (1.0, Color::rgb(0, 0.72)),
-                    ],
+                    &alpha_stops(color::BLACK, color::AMBIENT_SCRIM, 1.0),
                 );
             }
             chrome::ambient_clock(
@@ -596,7 +584,11 @@ impl Scene {
                 &self.layout,
                 &self.clock,
                 self.ambient_locked,
-                if self.dark_clock { 0.5 } else { 1.0 },
+                if self.dark_clock {
+                    color::DARK_CLOCK_ALPHA
+                } else {
+                    1.0
+                },
             );
         }
         self.ambient.upload();
@@ -619,16 +611,19 @@ impl Scene {
         if self.wallpaper_start < 0 || now < self.wallpaper_start {
             self.wallpaper_start = now;
         }
-        let phase = ((now - self.wallpaper_start) as f64 / 64000.0) % 2.0;
-        self.wallpaper_zoom =
-            (f64::from(1.02_f32) + f64::from(0.05_f32) * (1.0 - (1.0 - phase).abs())) as f32;
+        let phase = ((now - self.wallpaper_start) as f64 / motion::WALLPAPER_ZOOM_CYCLE_MS) % 2.0;
+        self.wallpaper_zoom = (f64::from(motion::WALLPAPER_ZOOM)
+            + f64::from(motion::WALLPAPER_ZOOM_RANGE) * (1.0 - (1.0 - phase).abs()))
+            as f32;
         let dt = if self.previous < 0 {
             0.0
         } else {
             ((now - self.previous) as f32 / 1000.0).max(0.0)
         };
         self.previous = now;
-        let sliding = self.page_slide.step(on(self.library_visible()), dt, 0.52);
+        let sliding = self
+            .page_slide
+            .step(on(self.library_visible()), dt, motion::PAGE_SLIDE);
         let library = self.page_slide.value;
         if self.home.page == Page::Home && matches!(self.last_page, Page::Picker | Page::Library) {
             self.greeting = Greeting::default();
@@ -696,8 +691,10 @@ impl Scene {
             self.draw_pages(viewport);
         }
         if self.ambient_alpha.value > 0.0 {
-            let phase = (((now - self.home.ambient_since).max(0) as f64 / 80000.0) % 2.0) as f32;
-            let zoom = 1.02 + 0.07 * (1.0 - (1.0 - phase).abs());
+            let age = (now - self.home.ambient_since).max(0) as f64;
+            let phase = ((age / motion::AMBIENT_ZOOM_CYCLE_MS) % 2.0) as f32;
+            let zoom =
+                motion::WALLPAPER_ZOOM + motion::AMBIENT_ZOOM_RANGE * (1.0 - (1.0 - phase).abs());
             self.ambient.draw(
                 viewport,
                 self.wallpaper,

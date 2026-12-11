@@ -2,6 +2,7 @@ mod bitmap;
 mod data;
 mod desktop;
 mod render;
+mod theme;
 mod update;
 
 use jni::JNIEnv;

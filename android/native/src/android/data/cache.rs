@@ -3,6 +3,7 @@ use super::{
     canvas::{Canvas, Tile},
     string, text_method,
 };
+use crate::android::theme::effects::artwork::CACHE_REVISION;
 use jni::JNIEnv;
 use jni::objects::{GlobalRef, JObject, JString, JValue};
 use sha2::{Digest, Sha256};
@@ -43,7 +44,9 @@ static MEMORY: Mutex<Lru<PathBuf, Arc<Tile>>> = Mutex::new(Lru::new());
 static ASSETS: Mutex<Lru<String, GlobalRef>> = Mutex::new(Lru::new());
 
 pub fn path(dir: &Path, package: &str, revision: &str, width: i32, resources: &str) -> PathBuf {
-    let digest = Sha256::digest(format!("1#{package}#{revision}#{width}#{resources}").as_bytes());
+    let digest = Sha256::digest(
+        format!("{CACHE_REVISION}#{package}#{revision}#{width}#{resources}").as_bytes(),
+    );
     dir.join(format!("{digest:x}.tile"))
 }
 

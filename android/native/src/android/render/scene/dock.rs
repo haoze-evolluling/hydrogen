@@ -1,4 +1,4 @@
-use super::{SCRIM, Scene, UNIT_UV, WHITE, on, pages::overlay_shadow, rim, shadow};
+use super::{Scene, UNIT_UV, on, pages::overlay_shadow, rim, shadow};
 use crate::android::render::{
     anim::{ContainerTransition, container_bounds, fast_out_slow_in, lerp},
     batch::{Batch, Color},
@@ -6,12 +6,16 @@ use crate::android::render::{
     glass::GlassParams,
     home::{Millis, Page},
     panels::panel_rim,
-    text::{TextPainter, TextStyle},
+    text::TextPainter,
+};
+use crate::android::theme::{
+    color,
+    effects::{self, glass},
+    layout::{CONTINUOUS_CORNER, TILE_RADIUS_RATIO, dock as spec, panel},
+    motion, typography,
 };
 use crate::desktop::BlurMode;
 use crate::geometry::{Point, Rect, Size, smooth_rect, wallpaper_region_uv};
-
-const DOCK_SMOOTHING: f32 = 0.6;
 
 pub(super) struct DockTransition {
     clock: ContainerTransition,
@@ -32,7 +36,10 @@ pub(super) struct DockFrame {
 }
 
 fn scale(press: f32) -> Point {
-    Point::new(1.0 + 0.0035 * press, 1.0 + 0.007 * press)
+    Point::new(
+        1.0 + motion::DOCK_PRESS_SCALE_X * press,
+        1.0 + motion::DOCK_PRESS_SCALE_Y * press,
+    )
 }
 
 fn center(r: Rect) -> Point {
@@ -40,21 +47,29 @@ fn center(r: Rect) -> Point {
 }
 
 fn radius(l: &Layout) -> f32 {
-    76.8 * 0.21 * l.unit
+    spec::TILE_HEIGHT * TILE_RADIUS_RATIO * l.unit
 }
 
 fn dock_shadows(b: &mut Batch, p: Rect, radius: f32, density: f32, opacity: f32) {
-    shadow(b, p, radius, 0.0, 16.0 * density, 0.08 * opacity);
-    shadow(b, p, radius, 12.0 * density, 30.0 * density, 0.16 * opacity);
+    for layer in effects::DOCK_SHADOWS {
+        shadow(
+            b,
+            p,
+            radius,
+            layer.offset_y_dp * density,
+            layer.spread_dp * density,
+            layer.alpha * opacity,
+        );
+    }
 }
 
 fn dock_shell(b: &mut Batch, l: &Layout, texture: u32, press: f32, opacity: f32) {
     let p = l.panel;
     let radius = radius(l);
-    let outline = smooth_rect(p, radius, DOCK_SMOOTHING);
+    let outline = smooth_rect(p, radius, CONTINUOUS_CORNER);
     dock_shadows(b, p, radius, l.density, opacity);
     let start = b.mark();
-    b.shape(p, &outline, Color::rgb(WHITE, opacity), texture);
+    b.shape(p, &outline, Color::texture(opacity), texture);
     rim(b, p, &outline, l.density, press, opacity);
     let s = scale(press);
     b.scale(start, center(p), s.x, s.y);
@@ -82,11 +97,11 @@ impl Scene {
             },
             density: l.density,
             radius: radius(l),
-            focus_x: (86.0 + 146.0 * self.focus_position.value) * l.unit,
+            focus_x: (spec::FOCUS_START + spec::FOCUS_STRIDE * self.focus_position.value) * l.unit,
             focus_alpha: self.focus_light.value,
             press,
             blur_mode,
-            dim: 0.30,
+            dim: glass::CHROME_DIM,
             focus_y: 0.0,
         }
     }
@@ -181,7 +196,7 @@ impl Scene {
             h,
         );
         let bounds = container_bounds(dock_bounds, panel, expansion);
-        let radius = lerp(radius(l), l.px(32.0), expansion);
+        let radius = lerp(radius(l), l.px(panel::RADIUS), expansion);
         let frame = DockFrame {
             bounds,
             radius,
@@ -207,7 +222,8 @@ impl Scene {
                 panel_glass.focus_x / panel.w,
                 expansion,
             ) * bounds.w;
-            panel_glass.focus_y = lerp(0.56, panel_glass.focus_y / panel.h, expansion) * bounds.h;
+            panel_glass.focus_y =
+                lerp(glass::FOCUS_Y, panel_glass.focus_y / panel.h, expansion) * bounds.h;
             panel_glass.focus_alpha =
                 lerp(dock_glass.focus_alpha, panel_glass.focus_alpha, expansion);
             panel_glass.press = press * (1.0 - expansion);
@@ -238,15 +254,18 @@ impl Scene {
             return;
         }
 
-        b.fill(l.screen(), Color::rgb(SCRIM, 0.4 * expansion));
+        b.fill(
+            l.screen(),
+            Color::rgb(color::SCRIM, glass::PANEL_SCRIM * expansion),
+        );
         let remaining = 1.0 - expansion;
         dock_shadows(b, bounds, radius, l.density, remaining);
         overlay_shadow(b, bounds, radius, l.density, expansion);
-        let outline = smooth_rect(bounds, radius, DOCK_SMOOTHING * remaining);
+        let outline = smooth_rect(bounds, radius, CONTINUOUS_CORNER * remaining);
         b.shape(
             bounds,
             &outline,
-            Color::rgb(WHITE, 1.0),
+            Color::texture(1.0),
             self.overlay_glass.texture(),
         );
         rim(b, bounds, &outline, l.density, press * remaining, remaining);
@@ -312,25 +331,30 @@ impl Scene {
         let offset = motion.map_or(Point::default(), |frame| frame.dock_offset);
         b.translate(0, offset);
 
-        let shift =
-            (self.focus_position.value - (self.tiles.len() - 1) as f32 / 2.0) * 146.0 * l.unit;
+        let shift = (self.focus_position.value - (self.tiles.len() - 1) as f32 / 2.0)
+            * spec::FOCUS_STRIDE
+            * l.unit;
         let cx = l.viewport.width as f32 / 2.0 + if l.rtl { -shift } else { shift };
         let age = (now - self.label_since) as f32;
         for (index, alpha) in [
-            (self.old_label_index, 1.0 - fast_out_slow_in(age / 120.0)),
-            (self.label_index, fast_out_slow_in(age / 180.0)),
+            (
+                self.old_label_index,
+                1.0 - fast_out_slow_in(age / motion::DOCK_LABEL_OUT_MS),
+            ),
+            (
+                self.label_index,
+                fast_out_slow_in(age / motion::DOCK_LABEL_IN_MS as f32),
+            ),
         ] {
             if let Some(tile) = self.tiles.get(index as usize)
                 && alpha > 0.0
             {
-                let img = text.get(
-                    &tile.label,
-                    TextStyle::new(13.0, 500, 0.2).shadow(2).alpha(0.92),
-                );
+                let img = text.get(&tile.label, typography::DOCK_LABEL);
                 img.draw(
                     &mut self.chrome,
                     cx - img.w / 2.0 + offset.x,
-                    p.y - l.px(6.0) - (l.px(26.0) + img.h) / 2.0 + offset.y,
+                    p.y - l.px(spec::LABEL_BOTTOM_GAP) - (l.px(spec::LABEL_LINE_BOX) + img.h) / 2.0
+                        + offset.y,
                     alpha * opacity,
                     1.0,
                 );

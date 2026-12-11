@@ -1,5 +1,6 @@
 use super::round_box;
 use crate::android::render::batch::{Batch, Color};
+use crate::android::theme::{color, layout::top_bar as top};
 use crate::geometry::{Edge, Point, Rect, smooth_rect};
 
 fn polygon(b: &mut Batch, r: Rect, points: &[Point], color: Color) {
@@ -48,7 +49,7 @@ fn line(b: &mut Batch, a: Point, c: Point, width: f32, color: Color) {
 pub fn glyph(b: &mut Batch, r: Rect, kind: usize) {
     let point = |x, y| Point::new(r.x + r.w * x, r.y + r.h * y);
     let rect = |x, y, w, h| Rect::new(r.x + r.w * x, r.y + r.h * y, r.w * w, r.h * h);
-    let white = Color::rgb(0xffffff, 0.92);
+    let white = Color::rgb(color::WHITE, color::QUICK_GLYPH_ALPHA);
     match kind {
         0 => {
             polygon(
@@ -62,15 +63,15 @@ pub fn glyph(b: &mut Batch, r: Rect, kind: usize) {
             b.fill(rect(0.56, 0.62, 0.22, 0.22), white);
         }
         1 => {
-            for (x, y) in [(0.66, 0.24), (0.38, 0.5), (0.58, 0.76)] {
+            for (x, y) in top::SETTINGS_SLIDERS {
                 line(
                     b,
-                    point(0.1, y),
-                    point(0.9, y),
-                    r.h * 0.09,
-                    white.coverage(0.85),
+                    point(top::SLIDER_RAIL_CENTER_INSET, y),
+                    point(1.0 - top::SLIDER_RAIL_CENTER_INSET, y),
+                    r.h * (2.0 * top::SLIDER_RAIL_RADIUS),
+                    white.coverage(color::QUICK_GLYPH_SECONDARY),
                 );
-                disc(b, point(x, y), r.h * 0.13, white);
+                disc(b, point(x, y), r.h * top::SLIDER_KNOB_RADIUS, white);
             }
         }
         2 => {
@@ -106,7 +107,7 @@ pub fn glyph(b: &mut Batch, r: Rect, kind: usize) {
                 point(0.22, 0.84),
                 point(0.78, 0.84),
                 r.w * 0.11,
-                white.coverage(0.85),
+                white.coverage(color::QUICK_GLYPH_SECONDARY),
             );
         }
         4 => {

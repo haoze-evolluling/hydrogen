@@ -22,6 +22,15 @@ impl Color {
         }
     }
 
+    pub fn texture(alpha: f32) -> Self {
+        Self {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: alpha,
+        }
+    }
+
     pub fn coverage(self, ratio: f32) -> Self {
         Self {
             a: self.a * ratio,
@@ -31,6 +40,14 @@ impl Color {
     pub fn alpha(self) -> f32 {
         self.a
     }
+}
+
+pub fn alpha_stops<const N: usize>(
+    rgb: u32,
+    stops: [(f32, f32); N],
+    opacity: f32,
+) -> [(f32, Color); N] {
+    stops.map(|(at, alpha)| (at, Color::rgb(rgb, alpha * opacity)))
 }
 
 pub fn sample(stops: &[(f32, Color)], t: f32) -> Color {

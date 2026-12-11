@@ -23,7 +23,7 @@ use jni::sys::{jboolean, jfloat, jint, jlong, jobjectArray};
 use scene::Scene;
 use std::cell::RefCell;
 use std::ptr::null_mut;
-use text::{TextCache, TextPainter};
+use text::{TextCache, TextMode, TextPainter};
 
 // The renderer and its GL names belong to a single GLSurfaceView thread.
 thread_local! {
@@ -126,7 +126,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_frame<'local>(
                 cache,
                 ui_scale: 1.0,
                 max_width: width,
-                flags: 0,
+                mode: TextMode::Default,
             };
             if scene.frame(
                 &mut text,

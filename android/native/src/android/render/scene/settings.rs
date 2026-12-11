@@ -1,4 +1,4 @@
-use super::{SCRIM, Scene, pages::overlay_shadow};
+use super::{Scene, on, pages::overlay_shadow};
 use crate::android::render::{
     anim::{ContainerTransition, container_bounds, lerp},
     batch::Color,
@@ -8,6 +8,7 @@ use crate::android::render::{
     shader,
     text::TextPainter,
 };
+use crate::android::theme::{color, effects::glass, layout::panel};
 use crate::desktop::BlurMode;
 use crate::geometry::{Point, Rect, Size, wallpaper_region_uv};
 
@@ -235,7 +236,7 @@ impl Scene {
             1.0 - progress
         };
         let bounds = container_bounds(card.bounds, child, expansion);
-        let radius = lerp(card.radius, l.px(28.0), expansion);
+        let radius = lerp(card.radius, l.px(panel::RADIUS), expansion);
         if expansion < 1.0 {
             let params = self.overlay_glass_params(parent, quick, blur_mode);
             if !self.parent_glass.update(self.wallpaper, params) {
@@ -286,23 +287,16 @@ impl Scene {
         let parent_panel = motion.parent(&self.options);
         let child_panel = motion.child(&self.options);
         let back = 1.0 - expansion;
-        let parent_scrim = match parent_panel {
-            None => 0.4,
-            Some(panel) if panel.wallpaper_preview => 0.0,
-            Some(_) => 0.42,
-        };
-        let child_scrim = if child_panel.wallpaper_preview {
-            0.0
-        } else {
-            0.42
-        };
+        let parent_scrim =
+            glass::PANEL_SCRIM * on(!parent_panel.is_some_and(|p| p.wallpaper_preview));
+        let child_scrim = glass::PANEL_SCRIM * on(!child_panel.wallpaper_preview);
         b.fill(
             l.screen(),
-            Color::rgb(SCRIM, lerp(parent_scrim, child_scrim, expansion)),
+            Color::rgb(color::SCRIM, lerp(parent_scrim, child_scrim, expansion)),
         );
 
         if back > 0.0 {
-            let parent_radius = l.px(if parent_panel.is_none() { 32.0 } else { 28.0 });
+            let parent_radius = l.px(panel::RADIUS);
             overlay_shadow(b, parent, parent_radius, l.density, back);
             let start = b.mark();
             draw_panel(

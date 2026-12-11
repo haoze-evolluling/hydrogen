@@ -1,5 +1,7 @@
 use crate::pixels::{channel, rgb, round_java};
 
+use crate::android::theme::{color, effects::artwork};
+
 pub type Colors = [u32; 2];
 
 pub const ICON: u8 = 1;
@@ -102,9 +104,9 @@ pub fn from_hsl(hue: f32, saturation: f32, lightness: f32) -> u32 {
 
 pub fn from_tint(color: u32) -> Colors {
     let [hue, s, _] = to_hsl(color);
-    if s < 0.18 {
-        return [0xff6e6e74, 0xff3a3a3c];
+    if s < artwork::NEUTRAL_SATURATION {
+        return color::ARTWORK_NEUTRAL;
     }
-    let s = s.clamp(0.5, 0.85);
-    [from_hsl(hue, s, 0.56), from_hsl(hue, s, 0.4)]
+    let s = s.clamp(artwork::MIN_SATURATION, artwork::MAX_SATURATION);
+    artwork::GRADIENT_LIGHTNESS.map(|lightness| from_hsl(hue, s, lightness))
 }

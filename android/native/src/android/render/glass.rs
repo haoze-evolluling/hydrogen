@@ -1,4 +1,5 @@
 use super::{gl, shader};
+use crate::android::theme::{color, effects::glass as spec};
 use crate::desktop::BlurMode;
 use crate::geometry::{Point, Rect, Size};
 use std::ptr;
@@ -6,6 +7,35 @@ use std::ptr;
 const CROP: &str = include_str!("shaders/glass-crop.frag");
 const BLUR: &str = include_str!("shaders/glass-blur.frag");
 const SURFACE: &str = include_str!("shaders/glass-surface.frag");
+
+fn surface_defines() -> String {
+    shader::style_defines(
+        &[
+            ("LENS_DISPERSION", spec::LENS_DISPERSION),
+            ("LENS_CORNER_GRADIENT", spec::LENS_CORNER_GRADIENT),
+            ("TINT_GRADIENT", spec::TINT_GRADIENT),
+            ("TINT_PRESS", spec::TINT_PRESS),
+            ("SHEEN_HEIGHT", spec::SHEEN_HEIGHT),
+            ("SHEEN_TOP", spec::SHEEN_TOP),
+            ("SHEEN_MIDDLE", spec::SHEEN_MIDDLE),
+            ("SHEEN_BOTTOM", spec::SHEEN_BOTTOM),
+            ("SHEEN_PRESS", spec::SHEEN_PRESS),
+            ("LIGHT_RADIUS", spec::LIGHT_RADIUS),
+            ("LIGHT_CORE", spec::LIGHT_CORE),
+            ("LIGHT_CENTER", spec::LIGHT_CENTER),
+            ("LIGHT_EDGE", spec::LIGHT_EDGE),
+            ("LIGHT_PRESS", spec::LIGHT_PRESS),
+            ("SHADE_START", spec::SHADE_START),
+            ("SHADE_ALPHA", spec::SHADE_ALPHA),
+            ("SHADE_PRESS", spec::SHADE_PRESS),
+        ],
+        &[
+            ("GLASS_TINT", color::GLASS_TINT),
+            ("GLASS_LIGHT", color::ACCENT),
+            ("GLASS_SHEEN", color::WHITE),
+        ],
+    )
+}
 
 #[derive(Default)]
 struct Target {
@@ -113,7 +143,14 @@ pub struct Glass {
 impl Glass {
     pub fn init(&mut self, sdk: i32, label: &str) -> bool {
         let vertex = shader::PANEL_VERTEX;
-        let Some(crop) = shader::program("wallpaper slice", vertex, CROP, "") else {
+        let crop_defines = shader::style_defines(
+            &[
+                ("GLASS_SATURATION", spec::SATURATION),
+                ("GLASS_CONTRAST", spec::CONTRAST),
+            ],
+            &[],
+        );
+        let Some(crop) = shader::program("wallpaper slice", vertex, CROP, &crop_defines) else {
             return false;
         };
         self.crop = crop;
@@ -133,10 +170,18 @@ impl Glass {
             self.center_weight = shader::uniform(blur, c"centerWeight");
             self.taps = shader::uniform(blur, c"taps[0]");
         }
+        let defines = surface_defines();
         let surface = (sdk >= 33 && self.blur != 0)
-            .then(|| shader::program("glass lens", vertex, SURFACE, "#define LIQUID_LENS\n"))
+            .then(|| {
+                shader::program(
+                    "glass lens",
+                    vertex,
+                    SURFACE,
+                    &format!("{defines}#define LIQUID_LENS\n"),
+                )
+            })
             .flatten()
-            .or_else(|| shader::program("glass surface", vertex, SURFACE, ""));
+            .or_else(|| shader::program("glass surface", vertex, SURFACE, &defines));
         let Some(surface) = surface else {
             return false;
         };
@@ -199,10 +244,11 @@ impl Glass {
 
     fn crop(&mut self, wallpaper: u32, p: GlassParams) -> bool {
         // Keep the Gaussian's three-sigma radius within the 12-tap half kernel.
-        let sigma = 12.0 * p.density * 0.57735 + 0.5;
+        let radius = spec::BLUR_RADIUS_DP * p.density;
+        let sigma = radius * 0.57735 + 0.5;
         let approximate = p.blur_mode == BlurMode::Approximate;
         let reduction = if approximate {
-            (12.0 * p.density).round().max(2.0) as i32
+            radius.round().max(2.0) as i32
         } else {
             (sigma / 4.0).ceil().max(1.0) as i32
         };
@@ -218,7 +264,11 @@ impl Glass {
             gl::UseProgram(self.crop);
             gl::BindTexture(gl::TEXTURE_2D, wallpaper);
             gl::Uniform4f(self.source_uv, uv.x, uv.y, uv.w, uv.h);
-            let offset = if approximate { 4.5 * p.density } else { 0.0 };
+            let offset = if approximate {
+                spec::APPROXIMATE_SAMPLE_DP * p.density
+            } else {
+                0.0
+            };
             gl::Uniform2f(self.sample_offset, offset / p.size.x, offset / p.size.y);
             if let Some(previous) = p.previous {
                 gl::ActiveTexture(gl::TEXTURE1);
@@ -276,7 +326,7 @@ impl Glass {
                 let focus_y = if p.focus_y > 0.0 {
                     p.focus_y
                 } else {
-                    p.size.y * 0.56
+                    p.size.y * spec::FOCUS_Y
                 };
                 gl::UseProgram(self.surface);
                 gl::BindTexture(gl::TEXTURE_2D, self.slice.texture);
@@ -287,15 +337,18 @@ impl Glass {
                 gl::Uniform2f(self.light, p.focus_alpha, p.press);
                 gl::Uniform1f(self.radius, p.radius);
                 // Keep the lens a thin edge band on small surfaces such as the
-                // top bar pills; large panels stay at the full 22 dp / 16 dp.
-                let refraction = 22.0 * p.density;
-                let height = refraction.min(p.size.y * 0.30);
+                // top bar pills; large panels use the full theme distances.
+                let refraction = spec::LENS_HEIGHT_DP * p.density;
+                let height = refraction.min(p.size.y * spec::LENS_HEIGHT_LIMIT);
+                let lens = p.blur_mode == BlurMode::Advanced && height > 0.0;
+                let amount = if lens {
+                    spec::LENS_AMOUNT_DP * p.density * (height / refraction)
+                } else {
+                    0.0
+                };
                 gl::Uniform1f(self.height, height);
-                gl::Uniform1f(self.amount, -16.0 * p.density * (height / refraction));
-                gl::Uniform1i(
-                    self.lens_enabled,
-                    (p.blur_mode == BlurMode::Advanced).into(),
-                );
+                gl::Uniform1f(self.amount, amount);
+                gl::Uniform1i(self.lens_enabled, lens.into());
                 gl::DrawArrays(gl::TRIANGLES, 0, 3);
             }
             gl::BindFramebuffer(gl::FRAMEBUFFER, 0);

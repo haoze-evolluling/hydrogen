@@ -1,63 +1,24 @@
-use super::{CardSurface, draw_panel, round_box, text_x};
+use super::{CardSurface, RowText, draw_panel, round_box, text_x};
 use crate::android::render::{
     batch::{Batch, Color},
     chrome::{Layout, contains},
     home::{LEFT, UP},
-    text::{TextImage, TextPainter, TextStyle},
+    text::TextPainter,
+};
+use crate::android::theme::{
+    color,
+    layout::{TILE_ASPECT, list, options, panel},
+    typography,
 };
 use crate::geometry::Rect;
 
 const HINT: &str = "按 ↑ ↓ 选择 · OK 确认 · 返回键返回";
-const PADDING: f32 = 24.0;
-const TITLE_TOP: f32 = 19.0;
-const FOOTER_BOTTOM: f32 = 21.0;
-const SECTION_GAP: f32 = 13.0;
-const ROW_GAP: f32 = 10.0;
-const ROW_PADDING: f32 = 10.0;
-const TEXT_INSET: f32 = 16.0;
-const TEXT_GAP: f32 = 6.0;
-const MIN_ROW_HEIGHT: f32 = 52.0;
-const TITLE: TextStyle = TextStyle::new(19.0, 600, 0.0).alpha(0.94);
-const FOOTER: TextStyle = TextStyle::new(11.0, 400, 0.0).alpha(0.62);
-const MAX_ROWS: i32 = 7;
+use options::MAX_ROWS;
 
 pub struct OptionRow {
     pub label: String,
     pub detail: String,
     pub enabled: bool,
-}
-
-struct RowText {
-    label: TextImage,
-    detail: TextImage,
-    gap: f32,
-}
-
-impl RowText {
-    fn height(&self) -> f32 {
-        self.label.h + self.gap + self.detail.h
-    }
-}
-
-fn row_text(t: &mut TextPainter<'_, '_>, l: &Layout, entry: &OptionRow, width: f32) -> RowText {
-    let width = (width - 2.0 * l.px(TEXT_INSET)).max(1.0) as i32;
-    let label = t.fit(
-        &entry.label,
-        TextStyle::new(15.0, 500, 0.0).alpha(if entry.enabled { 0.94 } else { 0.43 }),
-        width,
-        1,
-    );
-    let detail = t.fit(
-        &entry.detail,
-        TextStyle::new(11.0, 400, 0.0).alpha(0.67),
-        width,
-        1,
-    );
-    RowText {
-        label,
-        detail,
-        gap: if detail.h > 0.0 { l.px(TEXT_GAP) } else { 0.0 },
-    }
 }
 
 #[derive(Default)]
@@ -104,30 +65,40 @@ impl OptionsPanel {
     pub fn bounds(&mut self, l: &Layout, t: &mut TextPainter<'_, '_>) -> Rect {
         let cover = self.cover != 0;
         let width = l
-            .px(if cover { 718.0 } else { 510.0 })
-            .min(l.viewport.width as f32 - l.px(28.0));
-        let padding = l.px(PADDING);
+            .px(if cover {
+                options::WIDTH_WITH_PREVIEW
+            } else {
+                options::WIDTH
+            })
+            .min(l.viewport.width as f32 - l.px(panel::VIEWPORT_INSET));
+        let padding = l.px(list::PADDING);
         let text_width = (width - 2.0 * padding).max(1.0) as i32;
-        let top = l.px(TITLE_TOP) + t.fit(&self.title, TITLE, text_width, 1).h + l.px(SECTION_GAP);
-        let bottom = l.px(FOOTER_BOTTOM) + t.fit(HINT, FOOTER, text_width, 1).h + l.px(SECTION_GAP);
-        let available = (l.viewport.height as f32 - l.px(28.0) - top - bottom).max(0.0);
+        let top = l.px(list::TITLE_TOP)
+            + t.fit(&self.title, typography::PANEL_TITLE, text_width, 1).h
+            + l.px(list::SECTION_GAP);
+        let bottom = l.px(list::FOOTER_BOTTOM)
+            + t.fit(HINT, typography::PANEL_HINT, text_width, 1).h
+            + l.px(list::SECTION_GAP);
+        let available =
+            (l.viewport.height as f32 - l.px(panel::VIEWPORT_INSET) - top - bottom).max(0.0);
         let preview_width = if cover {
-            ((width - l.px(78.0)) * 0.55).clamp(0.0, l.px(340.0))
+            ((width - l.px(options::PREVIEW_WIDTH_INSET)) * options::PREVIEW_WIDTH_RATIO)
+                .clamp(0.0, l.px(options::PREVIEW_MAX_WIDTH))
         } else {
             0.0
         };
-        let preview_height = preview_width * 0.6;
+        let preview_height = preview_width * TILE_ASPECT;
         let cover_col = if cover {
-            preview_width + l.px(18.0)
+            preview_width + l.px(options::PREVIEW_GAP)
         } else {
             0.0
         };
         let row_width = width - 2.0 * padding - cover_col;
-        let gap = l.px(ROW_GAP);
+        let gap = l.px(list::ROW_GAP);
         let rows = &self.rows;
         let mut height_at = |i: i32| {
-            (row_text(t, l, &rows[i as usize], row_width).height() + 2.0 * l.px(ROW_PADDING))
-                .max(l.px(MIN_ROW_HEIGHT))
+            let row = &rows[i as usize];
+            RowText::fit(t, l, &row.label, &row.detail, row.enabled, row_width).row_height(l)
         };
         let count = rows.len() as i32;
         let mut first = self
@@ -163,7 +134,7 @@ impl OptionsPanel {
         let x = (l.viewport.width as f32 - width) * 0.5;
         let center_y = (l.viewport.height as f32 - height) * 0.5;
         let y = if self.wallpaper_preview {
-            l.px(96.0).min(center_y)
+            l.px(panel::PREFERRED_TOP).min(center_y)
         } else {
             center_y
         };
@@ -202,13 +173,7 @@ impl OptionsPanel {
             return None;
         }
         let selected = self.rows[i as usize].enabled && i == self.index;
-        Some(CardSurface {
-            bounds: self.row(i),
-            radius: l.px(14.0),
-            fill: if selected { 0.18 } else { 0.05 },
-            ring: if selected { 0.92 } else { 0.12 },
-            stroke: 2.0 * l.density,
-        })
+        Some(CardSurface::list(l, self.row(i), selected))
     }
 
     pub fn draw_card_content(
@@ -219,18 +184,8 @@ impl OptionsPanel {
         i: i32,
     ) {
         let r = self.row(i);
-        let text = row_text(t, l, &self.rows[i as usize], r.w);
-        let top = r.y + (r.h - text.height()) * 0.5;
-        let inset = l.px(TEXT_INSET);
-        text.label
-            .draw(b, text_x(l, r, text.label, inset), top, 1.0, 1.0);
-        text.detail.draw(
-            b,
-            text_x(l, r, text.detail, inset),
-            top + text.label.h + text.gap,
-            1.0,
-            1.0,
-        );
+        let row = &self.rows[i as usize];
+        RowText::fit(t, l, &row.label, &row.detail, row.enabled, r.w).draw(b, l, r);
     }
 
     pub fn draw(
@@ -241,18 +196,24 @@ impl OptionsPanel {
         panel: Rect,
         skip: Option<i32>,
     ) {
-        let padding = l.px(PADDING);
+        let padding = l.px(list::PADDING);
         let width = (panel.w - 2.0 * padding).max(1.0) as i32;
-        let heading = t.fit(&self.title, TITLE, width, 1);
+        let heading = t.fit(&self.title, typography::PANEL_TITLE, width, 1);
         heading.draw(
             b,
             text_x(l, panel, heading, padding),
-            panel.y + l.px(TITLE_TOP),
+            panel.y + l.px(list::TITLE_TOP),
             1.0,
             1.0,
         );
         if self.cover != 0 {
-            draw_panel(b, self.cover_bounds, l.px(16.0), l.density, self.cover);
+            draw_panel(
+                b,
+                self.cover_bounds,
+                l.px(options::PREVIEW_RADIUS),
+                l.density,
+                self.cover,
+            );
         }
         for i in (self.first..self.first + self.shown).filter(|i| Some(*i) != skip) {
             if let Some(card) = self.card(l, i) {
@@ -260,11 +221,11 @@ impl OptionsPanel {
                 self.draw_card_content(b, t, l, i);
             }
         }
-        let footer = t.fit(HINT, FOOTER, width, 1);
+        let footer = t.fit(HINT, typography::PANEL_HINT, width, 1);
         footer.draw(
             b,
             text_x(l, panel, footer, padding),
-            panel.bottom() - l.px(FOOTER_BOTTOM) - footer.h,
+            panel.bottom() - l.px(list::FOOTER_BOTTOM) - footer.h,
             1.0,
             1.0,
         );
@@ -273,16 +234,16 @@ impl OptionsPanel {
             let h = self.row(self.first + self.shown - 1).bottom() - top;
             let mark = h * self.shown as f32 / self.rows.len() as f32;
             let x = if l.rtl {
-                panel.x + l.px(10.0)
+                panel.x + l.px(options::SCROLLBAR_INSET)
             } else {
-                panel.right() - l.px(13.0)
+                panel.right() - l.px(options::SCROLLBAR_INSET + options::SCROLLBAR_WIDTH)
             };
             let y = top + h * self.first as f32 / self.rows.len() as f32;
             round_box(
                 b,
-                Rect::new(x, y, l.px(3.0), mark),
-                l.px(1.5),
-                Color::rgb(0xffffff, 0.42),
+                Rect::new(x, y, l.px(options::SCROLLBAR_WIDTH), mark),
+                l.px(options::SCROLLBAR_WIDTH * 0.5),
+                Color::rgb(color::WHITE, color::LIST_SCROLLBAR),
                 None,
             );
         }

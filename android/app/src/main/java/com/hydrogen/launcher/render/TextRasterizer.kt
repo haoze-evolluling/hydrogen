@@ -13,6 +13,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import androidx.annotation.Keep
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -20,7 +21,8 @@ import kotlin.math.min
 internal class TextRasterizer(private val resources: Resources) {
     @Keep
     fun rasterize(
-        text: String, sp: Float, weight: Int, argb: Int, tracking: Float, lineHeight: Float, shadow: Int,
+        text: String, family: String?, sp: Float, weight: Int, argb: Int, tracking: Float, lineHeight: Float,
+        shadowRadius: Float, shadowX: Float, shadowY: Float, shadowColor: Int, pageText: Boolean,
         maxWidth: Int, maxLines: Int, metrics: IntArray,
     ): Bitmap {
         fun px(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
@@ -32,35 +34,28 @@ internal class TextRasterizer(private val resources: Resources) {
             val adjustment = if (Build.VERSION.SDK_INT >= 31) resources.configuration.fontWeightAdjustment else 0
             val resolvedWeight = if (adjustment == Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) weight
                 else (weight + adjustment).coerceIn(1, 1000)
-            typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, resolvedWeight, false)
-            else when (weight) {
-                300 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
-                500, 600 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                700 -> Typeface.DEFAULT_BOLD
-                else -> Typeface.DEFAULT
+            typeface = when {
+                Build.VERSION.SDK_INT >= 28 -> {
+                    val base = family?.let { Typeface.create(it, Typeface.NORMAL) } ?: Typeface.DEFAULT
+                    Typeface.create(base, resolvedWeight, false)
+                }
+                family != null -> Typeface.create(family, if (weight >= 700) Typeface.BOLD else Typeface.NORMAL)
+                else -> when (weight) {
+                    300 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+                    500, 600 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    700 -> Typeface.DEFAULT_BOLD
+                    else -> Typeface.DEFAULT
+                }
             }
             letterSpacing = px(tracking) / textSize
             textLocales = resources.configuration.locales
         }
-        // Shadow offsets and blur are in device pixels.
-        val shadowKind = shadow and 15
-        // The reference body line box arrives already scaled by the UI scale.
-        val pageText = shadow and 16 != 0
         val lineBox = if (lineHeight > 0) ceil(px(lineHeight)).toInt() else 0
-        val blur = when (shadowKind) {
-            1 -> 10f
-            2 -> 12f
-            3 -> 26f
-            else -> 0f
-        }
-        val pad = ceil(blur * 1.5f).toInt() + 1
-        if (shadowKind != 0) {
-            val alpha = when (shadowKind) {
-                1 -> 140
-                2 -> 204
-                else -> 117
-            }
-            paint.setShadowLayer(blur, 0f, if (shadowKind == 3) 5f else 2f, alpha shl 24)
+        // Shadow distances arrive in device pixels.
+        val shadowExtent = maxOf(shadowRadius * 1.5f, shadowRadius + maxOf(abs(shadowX), abs(shadowY)))
+        val pad = ceil(shadowExtent).toInt() + 1
+        if (shadowRadius > 0f) {
+            paint.setShadowLayer(shadowRadius, shadowX, shadowY, shadowColor)
         }
         val width = min(ceil(Layout.getDesiredWidth(text, paint)).toInt(), maxWidth).coerceAtLeast(1)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)

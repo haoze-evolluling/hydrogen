@@ -26,5 +26,7 @@ void main() {
         color = mix(color, previous, previousOpacity);
     }
     float luma = dot(color, vec3(.213, .715, .072));
-    pixel = vec4(clamp(mix(vec3(luma), color, 1.5), 0., 1.), 1.);
+    vec3 saturated = mix(vec3(luma), color, GLASS_SATURATION);
+    float contrastShift = (luma - .5) * (GLASS_CONTRAST - 1.);
+    pixel = vec4(clamp(saturated + vec3(contrastShift), 0., 1.), 1.);
 }
