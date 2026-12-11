@@ -36,7 +36,7 @@ internal class LauncherDevice : AutoCloseable {
         restoreSettings()
         throw failure
     }
-    private val view get() = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LauncherView
+    val view get() = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as LauncherView
 
     val apps: LauncherApps? get() = view.snapshot?.apps
 

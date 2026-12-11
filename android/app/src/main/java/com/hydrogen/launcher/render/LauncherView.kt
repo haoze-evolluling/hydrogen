@@ -1,6 +1,9 @@
 package com.hydrogen.launcher.render
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.opengl.GLSurfaceView
@@ -10,6 +13,8 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
+import androidx.core.content.ContextCompat
 import com.hydrogen.launcher.data.ArtworkStore
 import com.hydrogen.launcher.data.BlurMode
 import com.hydrogen.launcher.data.BuiltInWallpaper
@@ -30,32 +35,50 @@ internal class LauncherView(
     private val artwork = ArtworkStore(context.applicationContext)
     private val renderer = SurfaceRenderer()
     private val accessibility = HomeAccessibility(this, ::accessibilityClick)
+    private val accessibilityManager = context.getSystemService(AccessibilityManager::class.java)
+    private val accessibilityListener = AccessibilityManager.AccessibilityStateChangeListener { requestRender() }
+    private val clockEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_TIME_TICK) queueEvent { renderer.invalidateClock() }
+            requestRender()
+        }
+    }
     @Volatile var snapshot: NativeSnapshot? = null
         set(value) {
             if (field === value) return
             field = value
-            if (value != null) events.add { renderer.uploadSnapshot(value) }
+            if (value != null) enqueue { renderer.uploadSnapshot(value) }
         }
     @Volatile var settings: NativeSettings? = null
         set(value) {
             if (field == value) return
             field = value
-            if (value != null) events.add { NativeBridge.settings(value.strings.toTypedArray(), value.stage, value.progress) }
+            if (value != null) enqueue { NativeBridge.settings(value.strings.toTypedArray(), value.stage, value.progress) }
         }
     @Volatile var blurMode = BlurMode.Advanced.effectiveOn(Build.VERSION.SDK_INT)
+        set(value) {
+            if (field == value) return
+            field = value
+            requestRender()
+        }
     @Volatile var wallpaper = WallpaperFrame()
         set(value) {
             if (field == value) return
             field = value
-            events.add { if (wallpaper == value) renderer.uploadWallpaper(value) }
+            enqueue { if (wallpaper == value) renderer.uploadWallpaper(value) }
         }
     @Volatile var ambientSettings = AmbientSettings()
         set(value) {
             if (field == value) return
             field = value
-            events.add { NativeBridge.ambient(value.idleSeconds, value.dark) }
+            enqueue { NativeBridge.ambient(value.idleSeconds, value.dark) }
         }
     @Volatile var defaultHint = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestRender()
+        }
     @Volatile var firstFrame = false
         private set
     var onFirstFrame: () -> Unit = {}
@@ -83,12 +106,17 @@ internal class LauncherView(
         requestFocus()
     }
 
+    private fun enqueue(event: () -> Unit) {
+        events.add(event)
+        requestRender()
+    }
+
     fun route(next: NativePage, landing: Int = -1) {
         options = null
         page = next
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         val now = SystemClock.uptimeMillis()
-        events.add {
+        enqueue {
             if (landing >= 0 && (next == NativePage.Home || next == NativePage.Menu))
                 snapshot?.let { renderer.uploadSnapshot(it) }
             NativeBridge.page(next.ordinal, landing, now)
@@ -99,7 +127,7 @@ internal class LauncherView(
         options = value
         page = NativePage.Options
         val now = SystemClock.uptimeMillis()
-        events.add {
+        enqueue {
             if (options === value) {
                 renderer.uploadOptions(value, landing)
                 NativeBridge.page(NativePage.Options.ordinal, landing, now)
@@ -109,12 +137,12 @@ internal class LauncherView(
 
     fun resumeInput() {
         val now = SystemClock.uptimeMillis()
-        events.add { NativeBridge.resume(now) }
+        enqueue { NativeBridge.resume(now) }
     }
 
     /** Re-reads the wallpaper for [wallpaper] and crossfades to it, e.g. after a Bing refresh. */
     fun reloadWallpaper() {
-        events.add { renderer.reloadWallpaper() }
+        enqueue { renderer.reloadWallpaper() }
     }
 
     fun resetHome() {
@@ -123,23 +151,36 @@ internal class LauncherView(
         page = NativePage.Home
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         val now = SystemClock.uptimeMillis()
-        events.add { renderer.deliver(NativeBridge.reset(now)) }
+        enqueue { renderer.deliver(NativeBridge.reset(now)) }
     }
 
     override fun onResume() {
-        super.onResume()
-        resumeInput()
         ++configVersion
+        super.onResume()
+        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, clockEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        accessibilityManager.addAccessibilityStateChangeListener(accessibilityListener)
+        resumeInput()
+    }
+
+    override fun onPause() {
+        accessibilityManager.removeAccessibilityStateChangeListener(accessibilityListener)
+        context.unregisterReceiver(clockEvents)
+        super.onPause()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         ++configVersion
+        requestRender()
     }
 
     fun back() {
         val now = SystemClock.uptimeMillis()
-        events.add {
+        enqueue {
             renderer.deliver(NativeBridge.key(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN, now))
             renderer.deliver(NativeBridge.key(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, now))
         }
@@ -151,7 +192,7 @@ internal class LauncherView(
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return super.dispatchKeyEvent(event)
         val time = event.eventTime
         val canceled = event.isCanceled
-        events.add {
+        enqueue {
             if (canceled) NativeBridge.resume(time)
             else renderer.deliver(NativeBridge.key(code, action, time))
         }
@@ -179,7 +220,7 @@ internal class LauncherView(
             action = MotionEvent.ACTION_CANCEL
             touchCanceled = true
         }
-        events.add { renderer.deliver(NativeBridge.touch(action, x, y, time)) }
+        enqueue { renderer.deliver(NativeBridge.touch(action, x, y, time)) }
         return true
     }
 
@@ -190,7 +231,7 @@ internal class LauncherView(
         val x = (node.left + node.right) / 2f
         val y = (node.top + node.bottom) / 2f
         val now = SystemClock.uptimeMillis()
-        events.add { renderer.deliver(NativeBridge.click(x, y, held, now)) }
+        enqueue { renderer.deliver(NativeBridge.click(x, y, held, now)) }
         return true
     }
 
@@ -204,6 +245,7 @@ internal class LauncherView(
         private val rasterizer = TextRasterizer(resources)
         private var lastMinute = Long.MIN_VALUE
         private var lastConfig = -1
+        private var staticClock = false
         private var reported = false
         private var lastAccessibleLayout = -1
         private var lastAccessibilityCheck = 0L
@@ -225,6 +267,10 @@ internal class LauncherView(
             settings?.let { NativeBridge.settings(it.strings.toTypedArray(), it.stage, it.progress) }
             val ambient = ambientSettings
             NativeBridge.ambient(ambient.idleSeconds, ambient.dark)
+        }
+
+        fun invalidateClock() {
+            lastMinute = Long.MIN_VALUE
         }
 
         private fun resolveWallpaper(frame: WallpaperFrame): Bitmap? = frame.preview ?: runCatching {
@@ -311,9 +357,14 @@ internal class LauncherView(
             if (result < 0) fail() else {
                 page = NativePage.entries[NativeBridge.currentPage()]
                 deliver(result)
-                if (now - lastAccessibilityCheck >= 120) {
+                val idle = result and NativeBridge.STATIC_CLOCK != 0
+                if (staticClock != idle) {
+                    staticClock = idle
+                    renderMode = if (idle) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+                }
+                if (idle || now - lastAccessibilityCheck >= 120) {
                     lastAccessibilityCheck = now
-                    if (accessibility.enabled) {
+                    if (accessibilityManager.isEnabled) {
                         val version = NativeBridge.layoutVersion()
                         if (version != lastAccessibleLayout) {
                             val nodes = NativeBridge.accessibilityNodes().asList()

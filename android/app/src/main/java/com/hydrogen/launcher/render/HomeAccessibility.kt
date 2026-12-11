@@ -3,7 +3,6 @@ package com.hydrogen.launcher.render
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.View
-import android.view.accessibility.AccessibilityManager
 import androidx.annotation.Keep
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -21,8 +20,6 @@ internal class HomeAccessibility(
     view: View,
     private val activate: (HomeNode, Boolean) -> Boolean,
 ) : ExploreByTouchHelper(view) {
-    private val manager = view.context.getSystemService(AccessibilityManager::class.java)
-    val enabled get() = manager.isEnabled
     private var nodes = emptyList<HomeNode>()
 
     init { ViewCompat.setAccessibilityDelegate(view, this) }

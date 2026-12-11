@@ -136,7 +136,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_frame<'local>(
                 hint != 0,
                 now,
             ) {
-                scene.reply(action)
+                scene.frame_reply(action)
             } else {
                 -1
             }

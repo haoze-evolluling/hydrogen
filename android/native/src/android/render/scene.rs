@@ -412,7 +412,9 @@ impl Scene {
     }
 
     fn step(&mut self, dt: f32, now: Millis, hint: bool) -> bool {
-        let mut changed = self.greeting.update(self.clock.hour, now);
+        let mut changed = self
+            .greeting
+            .update(self.clock.hour, now, self.previous < 0);
         let selected = if self.home.focus.row == Row::Dock {
             self.home.dock_index
         } else {
@@ -620,7 +622,6 @@ impl Scene {
         } else {
             ((now - self.previous) as f32 / 1000.0).max(0.0)
         };
-        self.previous = now;
         let sliding = self
             .page_slide
             .step(on(self.library_visible()), dt, motion::PAGE_SLIDE);
@@ -634,6 +635,7 @@ impl Scene {
             || library != self.library
             || viewport != self.layout.viewport
             || density != self.layout.density;
+        self.previous = now;
         self.library = library;
         if rebuild {
             self.layout
@@ -783,5 +785,22 @@ impl Scene {
             0
         };
         action as i32 | (self.action_index << 8) | (i32::from(self.home.ambient) << 24) | slot
+    }
+
+    pub fn frame_reply(&mut self, action: Action) -> i32 {
+        const STATIC_CLOCK: i32 = 1 << 28;
+        let reply = self.reply(action);
+        if self.home.page == Page::Home
+            && self.home.ambient
+            && self.dark_clock
+            && self.ambient_alpha.value == 1.0
+            && self.wallpaper_transition.is_none()
+        {
+            // The next frame can be a minute away. Start a wake animation at its first frame.
+            self.previous = -1;
+            reply | STATIC_CLOCK
+        } else {
+            reply
+        }
     }
 }

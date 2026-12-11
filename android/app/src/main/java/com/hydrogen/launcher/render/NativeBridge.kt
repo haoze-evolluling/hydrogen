@@ -50,6 +50,8 @@ internal class NativeTile(entry: DockEntry) {
 internal object NativeBridge {
     init { System.loadLibrary("hydrogen") }
 
+    const val STATIC_CLOCK = 1 shl 28
+
     external fun surfaceCreated(wallpaper: Bitmap, sdk: Int): Boolean
     external fun wallpaper(wallpaper: Bitmap, crossfade: Boolean): Boolean
     external fun ambient(seconds: Int, dark: Boolean)
