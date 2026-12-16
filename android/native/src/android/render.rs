@@ -4,6 +4,7 @@ mod batch;
 mod chrome;
 mod gl;
 mod glass;
+mod gpu;
 mod grid;
 mod home;
 mod panels;
