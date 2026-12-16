@@ -85,14 +85,14 @@
 **Description:** 在 `render/gpu/` 建立 `GpuContext`：持有 Instance、Adapter、Device、Queue、Surface、SurfaceConfiguration、当前像素尺寸与适配器 limits；从 Surface 创建（复用 Task 3 的实现），选 surface 首选非 sRGB 格式，处理 `SurfaceError::Lost/Outdated/Timeout/OutOfMemory` 与 `DeviceLost`。提供 resize/reconfigure、`limits().max_texture_dimension_2d`、设备错误作用域的 `check(operation) -> bool`（替换 `shader::check` 的日志语义），全部日志用 `HydrogenRender` 标签。失败一律返回 Result 走既有 `renderFailed()`，不抛过 FFI。
 
 **Acceptance criteria:**
-- [ ] 能连续新建/销毁 GpuContext 50 次且无 panic/泄漏；宽度或高度为 0 时返回失败
-- [ ] resize 后 `SurfaceConfiguration` 生效；收到 Lost/Outdated 时返回可重试状态而不是崩溃
-- [ ] 设备与 adapter 信息、limits 写入日志；错误消息带操作名与管线 label
+- [x] 能连续新建/销毁 GpuContext 50 次且无 panic/泄漏；宽度或高度为 0 时返回失败
+- [x] resize 后 `SurfaceConfiguration` 生效；收到 Lost/Outdated 时返回可重试状态而不是崩溃
+- [x] 设备与 adapter 信息、limits 写入日志；错误消息带操作名与管线 label
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.GpuContextTest`
-- [ ] Build succeeds: `cd android/native; cargo clippy --all-targets` 与 `cargo test`
-- [ ] Manual check: 旋转/改分辨率后画面不丢，日志无 validation warning
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.GpuContextTest`
+- [x] Build succeeds: `cd android/native; cargo clippy --all-targets` 与 `cargo test`
+- [x] Manual check: 旋转/改分辨率后画面不丢，日志无 validation warning
 
 **Dependencies:** Task 3
 
@@ -110,14 +110,14 @@
 **Description:** 新增 `gpu::TextureStore`：以 `u32` 不透明句柄保存 `wgpu::Texture` + `TextureView` + 共享 sampler 的 BindGroup，提供 `create_rgba(size, stride, pixels)`、`create_target(size)`、`create_mask`、`read_pixels`、`delete(&[u32])` 与内存计数；全部颜色格式 `Rgba8Unorm`（非 sRGB），sampler 为 Linear + ClampToEdge。上传要按 `COPY_BYTES_PER_ROW_ALIGNMENT` 给每行补 padding；宽度不必是 4 的倍数。最大尺寸来自 `Adapter::limits().max_texture_dimension_2d`（替换 `gl::MAX_TEXTURE_SIZE`）。旧 `shader::texture_rgba/upload_bitmap` 先改为转调 `TextureStore`，保持原 u32 调用方不变。
 
 **Acceptance criteria:**
-- [ ] 3×2（stride 16）等非 256 对齐宽度的上传→读回与原字节一致
-- [ ] create_target 可作 color attachment 并可在后续 pass 被采样；delete 后句柄不可再用且无泄漏
-- [ ] 超过 `max_texture_dimension_2d` 的尺寸被拒绝；内存计数随创建/删除准确变化
+- [x] 3×2（stride 16）等非 256 对齐宽度的上传→读回与原字节一致
+- [x] create_target 可作 color attachment 并可在后续 pass 被采样；delete 后句柄不可再用且无泄漏
+- [x] 超过 `max_texture_dimension_2d` 的尺寸被拒绝；内存计数随创建/删除准确变化
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.GpuTextureTest`
-- [ ] Build succeeds: `cd android/native; cargo test` 与 `cargo clippy --all-targets`
-- [ ] Manual check: 逐项核对 readback 的行序为自顶向下，与旧 `glReadPixels` 的 y 翻转约定区分
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.GpuTextureTest`
+- [x] Build succeeds: `cd android/native; cargo test` 与 `cargo clippy --all-targets`
+- [x] Manual check: 逐项核对 readback 的行序为自顶向下，与旧 `glReadPixels` 的 y 翻转约定区分
 
 **Dependencies:** Task 4
 
@@ -133,14 +133,14 @@
 **Description:** 把 `render/shader.rs` 的 GLSL 编译/链接/uniform 查询 API 换成 wgpu 版本：`ShaderModuleDescriptor { label, source: wgpu::ShaderSource::Wgsl }`，错误经 error scope 捕获并带 label 写 `HydrogenRender`；把 `style_defines` 的 `#define` 文本改为 WGSL `const NAME: f32 = ...;` / `const NAME: vec3<f32> = ...;` 的生成器（同一组 theme 参数、同一数值）；定义统一的 pipeline 约定（uniform buffer + sampler + texture 的 bind group layout、`#[repr(C)]` bytemuck uniform、动态偏移 256 字节对齐的 arena）。增加 shader 装配的纯函数主机单测。暂不迁移具体管线。
 
 **Acceptance criteria:**
-- [ ] 每个 style 常量生成结果与旧 `style_defines` 的数值逐项相等，输出能被 WGSL 解析
-- [ ] 成功用 wgpu 创建一条测试 ShaderModule；故意写错的 WGSL 能带 label 报错并返回 None（不 panic）
-- [ ] uniform 结构大小与 WGSL 侧偏移一致（含 16 字节对齐断言）
+- [x] 每个 style 常量生成结果与旧 `style_defines` 的数值逐项相等，输出能被 WGSL 解析
+- [x] 成功用 wgpu 创建一条测试 ShaderModule；故意写错的 WGSL 能带 label 报错并返回 None（不 panic）
+- [x] uniform 结构大小与 WGSL 侧偏移一致（含 16 字节对齐断言）
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`（新增 theme 常量单测）
-- [ ] Build succeeds: `cd android/native; cargo clippy --all-targets`
-- [ ] Manual check: 对比生成的 const 文本与原 `style_defines` 的逐项值
+- [x] Tests pass: `cd android/native; cargo test`（新增 theme 常量单测）
+- [x] Build succeeds: `cd android/native; cargo clippy --all-targets`
+- [x] Manual check: 对比生成的 const 文本与原 `style_defines` 的逐项值
 
 **Dependencies:** Task 4
 
@@ -156,14 +156,14 @@
 **Description:** 把 `batch.vert` + `batch.frag` 改写为 `batch.wgsl`，并重写 `batch.rs` 的 GPU 部分：原有 CPU 顶点/颜色/渐变/圆角/变换代码原样保留；`Batch::init` 创建 wgpu RenderPipeline（顶点缓冲 Vertex{pos,uv,color}、blend One/OneMinusSrcAlpha、无深度）；`upload()` 把顶点写进可复用显存缓冲；`draw_inner` 为每个 run（按纹理分组）提交 draw。uniform 包含 viewport、crop、shiftY、opacity、clipRect、clipRadius（动态 arena）；每纹理 BindGroup 由 TextureStore 提供。`draw_clipped` 的圆角裁剪仍走片元 shader。删除旧 GLSL。
 
 **Acceptance criteria:**
-- [ ] 合成帧（渐变、圆角 shape、band、clip 圆角、纹理 uv crop、多纹理 run 切换）与 GLES 参考逐像素在阈值内一致
-- [ ] 混合/透明度结果正确；空 batch 不产生 draw；顶点缓冲在同一帧多次 upload 不互相覆盖
-- [ ] 该文件不再出现任何 `gl::` 调用
+- [x] 合成帧（渐变、圆角 shape、band、clip 圆角、纹理 uv crop、多纹理 run 切换）与 GLES 参考逐像素在阈值内一致
+- [x] 混合/透明度结果正确；空 batch 不产生 draw；顶点缓冲在同一帧多次 upload 不互相覆盖
+- [x] 该文件不再出现任何 `gl::` 调用
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.BatchParityTest`
-- [ ] Build succeeds: `cd android/native; cargo clippy --all-targets`
-- [ ] Manual check: 逐项对照基线合成帧的 max/mean 像素差
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.BatchParityTest`
+- [x] Build succeeds: `cd android/native; cargo clippy --all-targets`
+- [x] Manual check: 逐项对照基线合成帧的 max/mean 像素差
 
 **Dependencies:** Task 5, Task 6
 
@@ -177,9 +177,9 @@
 
 ### Checkpoint: GPU 基础设施
 
-- [ ] Task 4-7 验收标准全部满足
-- [ ] 离屏 wgpu 设备可创建/重建/读回，batch 管线的合成帧通过阈值比对
-- [ ] 运行日志无 wgpu validation error；无未处理 panic
+- [x] Task 4-7 验收标准全部满足
+- [x] 离屏 wgpu 设备可创建/重建/读回，batch 管线的合成帧通过阈值比对
+- [x] 运行日志无 wgpu validation error；无未处理 panic
 - [ ] Review with human before proceeding
 
 ## Phase 2: 画面子系统

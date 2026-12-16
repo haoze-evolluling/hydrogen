@@ -18,13 +18,13 @@ unsafe extern "C" {
 }
 
 /// Owns the ANativeWindow reference returned by ANativeWindow_fromSurface.
-struct NativeWindow(*mut c_void);
+pub(super) struct NativeWindow(*mut c_void);
 
 // SAFETY: the pointer is only touched while the owning Mutex<Option<Session>> is locked.
 unsafe impl Send for NativeWindow {}
 
 impl NativeWindow {
-    fn from_surface(env: &JNIEnv<'_>, surface: &JObject<'_>) -> Result<Self, String> {
+    pub(super) fn from_surface(env: &JNIEnv<'_>, surface: &JObject<'_>) -> Result<Self, String> {
         // SAFETY: JNIEnv and the Surface local reference are valid for this call.
         let ptr =
             unsafe { ANativeWindow_fromSurface(env.get_native_interface(), surface.as_raw()) };
@@ -33,6 +33,10 @@ impl NativeWindow {
         } else {
             Ok(Self(ptr))
         }
+    }
+
+    pub(super) fn as_raw(&self) -> *mut c_void {
+        self.0
     }
 }
 
@@ -43,7 +47,7 @@ impl Drop for NativeWindow {
     }
 }
 
-fn block_on<F: Future>(future: F) -> F::Output {
+pub(super) fn block_on<F: Future>(future: F) -> F::Output {
     struct ThreadWaker(std::thread::Thread);
     impl Wake for ThreadWaker {
         fn wake(self: Arc<Self>) {

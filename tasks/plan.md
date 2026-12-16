@@ -39,16 +39,16 @@
 
 ### Phase 1: GPU 基础设施
 
-- [ ] Task 4: 建立 wgpu 设备上下文与错误/丢失处理
-- [ ] Task 5: 实现 GPU 纹理存储、上传与读回
-- [ ] Task 6: 把着色器装配改为 WGSL 与主题常量注入
-- [ ] Task 7: 迁移 2D 批次渲染管线（batch）
+- [x] Task 4: 建立 wgpu 设备上下文与错误/丢失处理
+- [x] Task 5: 实现 GPU 纹理存储、上传与读回
+- [x] Task 6: 把着色器装配改为 WGSL 与主题常量注入
+- [x] Task 7: 迁移 2D 批次渲染管线（batch）
 
 ### Checkpoint: GPU 基础设施
 
-- [ ] 离屏 wgpu 设备可创建、重建、读回
-- [ ] batch 管线与 GLES 参考帧在容差内一致
-- [ ] 无 wgpu validation error 日志
+- [x] 离屏 wgpu 设备可创建、重建、读回
+- [x] batch 管线与 GLES 参考帧在容差内一致
+- [x] 无 wgpu validation error 日志
 
 ### Phase 2: 画面子系统
 

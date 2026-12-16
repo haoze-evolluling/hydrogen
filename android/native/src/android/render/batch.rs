@@ -445,3 +445,36 @@ impl Batch {
         }
     }
 }
+
+/// CPU snapshots consumed by the wgpu `gpu::batch::record_batch` bridge. The
+/// geometry stays owned by this file; only the plain float tuples cross over.
+impl Batch {
+    pub(crate) fn gpu_vertex_snapshot(&self) -> Vec<([f32; 2], [f32; 2], [f32; 4])> {
+        self.vertices
+            .iter()
+            .map(|v| {
+                (
+                    [v.pos.x, v.pos.y],
+                    [v.uv.x, v.uv.y],
+                    [v.color.r, v.color.g, v.color.b, v.color.a],
+                )
+            })
+            .collect()
+    }
+
+    pub(crate) fn gpu_run_snapshot(&self) -> Vec<(u32, u32, u32)> {
+        let total = self.vertices.len() as i32;
+        self.runs
+            .iter()
+            .enumerate()
+            .map(|(index, run)| {
+                let count = if index + 1 == self.runs.len() && run.count == 0 {
+                    total - run.first
+                } else {
+                    run.count
+                };
+                (run.texture, run.first.max(0) as u32, count.max(0) as u32)
+            })
+            .collect()
+    }
+}
