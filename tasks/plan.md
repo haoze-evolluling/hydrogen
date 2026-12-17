@@ -24,7 +24,7 @@
 
 ### Phase 1: 渲染稳定性（Must fix）
 
-- [ ] Task 1: 渲染线程独占 Surface 生命周期与 GPU 销毁
+- [x] Task 1: 渲染线程独占 Surface 生命周期与 GPU 销毁
 - [ ] Task 2: 表面暂时不可用只跳过本帧，不退出桌面
 - [ ] Task 3: 文字/图标栅格化失败不再挂起 Java 异常
 

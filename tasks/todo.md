@@ -9,14 +9,14 @@
 **Description:** `LauncherView.stopRenderThread()`（`LauncherView.kt:173-180`）在主线程调用 `renderer.detach()` 与 `NativeBridge.surfaceDestroyed()`，但 `RUNTIME` 是渲染线程的 `thread_local`（`gpu/runtime.rs:218-220`），主线程调用是空操作；3 秒 `join` 超时后 `RenderThread.quit()`（`RenderThread.kt:71-88`）清空 `handler/thread/pending`，主线程还会与仍在 `GpuContext::from_surface` 中阻塞的渲染线程竞争 `SurfaceRenderer` 字段。改为把 `renderer.detach()`、`NativeBridge.surfaceDestroyed()` 与 `Looper.myLooper()?.quitSafely()` 作为一个任务 post 到渲染线程执行；主线程只等待退出，不直接碰渲染器字段。旧线程未退出前不启动第二个渲染线程：新的 `surfaceCreated` 排在旧线程退出之后启动。
 
 **Acceptance criteria:**
-- [ ] 主线程不再调用 `SurfaceRenderer.detach()` 或 `NativeBridge.surfaceDestroyed()`；渲染器清理全部在渲染线程执行，顺序在已排队的 `attach` 之后
-- [ ] 渲染线程在 `attach` 中阻塞超过等待时间时，`quit()` 不清空 `handler/thread/pending`，排队任务仍按序执行并最终退出
-- [ ] 同一时刻最多一个渲染线程存活；`surfaceDestroyed` 后立即 `surfaceCreated` 时，新线程在旧线程退出后才启动并完成 `attach`
+- [x] 主线程不再调用 `SurfaceRenderer.detach()` 或 `NativeBridge.surfaceDestroyed()`；渲染器清理全部在渲染线程执行，顺序在已排队的 `attach` 之后
+- [x] 渲染线程在 `attach` 中阻塞超过等待时间时，`quit()` 不清空 `handler/thread/pending`，排队任务仍按序执行并最终退出
+- [x] 同一时刻最多一个渲染线程存活；`surfaceDestroyed` 后立即 `surfaceCreated` 时，新线程在旧线程退出后才启动并完成 `attach`
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked`；`cd android && .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.SurfaceLifecycleTest`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器上反复暂停/恢复、息屏/亮屏 10 次，`adb logcat` 无 `GpuRuntime` 重复初始化或崩溃，桌面不退出
+- [x] Tests pass: `cd android/native && cargo test --locked`；`cd android && .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.SurfaceLifecycleTest`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器上反复暂停/恢复、息屏/亮屏 10 次，`adb logcat` 无 `GpuRuntime` 重复初始化或崩溃，桌面不退出
 
 **Dependencies:** None
 

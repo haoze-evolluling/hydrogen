@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -28,6 +30,8 @@ import kotlin.math.abs
 internal data class WallpaperFrame(val id: String = BuiltInWallpaper.Coast.id, val preview: Bitmap? = null)
 internal data class AmbientSettings(val idleSeconds: Int = 75, val dark: Boolean = false)
 
+private data class SurfaceRequest(val surface: Surface, val width: Int, val height: Int)
+
 /**
  * The launcher's rendering surface. A `SurfaceView` hosts the wgpu surface and
  * [RenderThread] owns every renderer call (its Looper carries event queue,
@@ -46,6 +50,11 @@ internal class LauncherView(
 
     private val pendingEvents = ConcurrentLinkedQueue<() -> Unit>()
     @Volatile private var renderThread: RenderThread? = null
+    /** A previous thread that outlived its quit timeout; it must exit before another starts. */
+    private var retiringThread: RenderThread? = null
+    /** The surface to attach once [retiringThread] has exited. */
+    private var pendingAttach: SurfaceRequest? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val frameScheduled = AtomicBoolean(false)
     private val artwork = ArtworkStore(context.applicationContext)
     private val renderer = SurfaceRenderer()
@@ -138,7 +147,13 @@ internal class LauncherView(
     /** Queue an event onto the render thread (before it exists, kept pending). */
     fun queueEvent(event: () -> Unit) {
         val thread = renderThread
-        if (thread != null && renderer.isReady) thread.post { event() } else pendingEvents.add(event)
+        if (thread != null) {
+            // Renderer readiness belongs to the render thread; check it there,
+            // after any attach already queued ahead of this event.
+            thread.post { if (renderer.isReady) event() else pendingEvents.add(event) }
+        } else {
+            pendingEvents.add(event)
+        }
     }
 
     /** Schedule one frame on the render thread, coalescing duplicate requests. */
@@ -150,53 +165,107 @@ internal class LauncherView(
         val thread = renderThread ?: return
         if (!frameScheduled.compareAndSet(false, true)) return
         thread.postDelayed({
+            if (renderThread !== thread) return@postDelayed
             frameScheduled.set(false)
-            renderer.drawFrame()
+            if (renderer.isReady) renderer.drawFrame()
         }, delayMs)
     }
 
-    private fun startRenderThread() {
-        if (renderThread != null) return
-        val thread = RenderThread("HydrogenRenderThread")
+    private fun startRenderThread(): RenderThread {
+        val thread = RenderThread("HydrogenRenderThread") { exited ->
+            mainHandler.post { onRenderThreadExit(exited) }
+        }
+        frameScheduled.set(false)
         renderThread = thread
         thread.start()
+        return thread
     }
 
+    private fun postAttach(thread: RenderThread, request: SurfaceRequest) {
+        thread.post {
+            if (request.width > 0 && request.height > 0) {
+                renderer.attach(request.surface, request.width, request.height)
+                if (renderer.isReady) flushPendingEvents()
+            }
+        }
+    }
+
+    /** Runs on the main thread once a render thread has finished its looper. */
+    private fun onRenderThreadExit(thread: RenderThread) {
+        // onExit fires just before the Java thread terminates; never block main
+        // waiting for it, just poll until it is really gone.
+        if (thread.isAlive()) {
+            mainHandler.postDelayed({ onRenderThreadExit(thread) }, 16L)
+            return
+        }
+        if (retiringThread === thread) retiringThread = null
+        val request = pendingAttach
+        if (request != null && renderThread == null) {
+            pendingAttach = null
+            val started = startRenderThread()
+            postAttach(started, request)
+            requestRender()
+        }
+    }
+
+    /** Called on the render thread once the attached surface is ready. */
     private fun flushPendingEvents() {
-        val thread = renderThread ?: return
         while (true) {
             val event = pendingEvents.poll() ?: break
-            thread.post { event() }
+            event()
         }
     }
 
     private fun stopRenderThread() {
         frameScheduled.set(false)
+        pendingAttach = null
         val thread = renderThread
         renderThread = null
-        thread?.quit()
-        renderer.detach()
-        NativeBridge.surfaceDestroyed()
+        if (thread == null) return
+        // Renderer teardown belongs to the render thread: queue it after every
+        // task already posted (including a blocked attach) and wait for exit.
+        val exited = thread.quit {
+            renderer.detach()
+            NativeBridge.surfaceDestroyed()
+        }
+        if (!exited) {
+            retiringThread = thread
+            Log.w("HydrogenRender", "Render thread still busy; deferring the next surface")
+        }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        startRenderThread()
         val frame = holder.surfaceFrame
         val w = if (frame.width() > 0) frame.width() else width
         val h = if (frame.height() > 0) frame.height() else height
-        val surface = holder.surface
-        renderThread?.post {
-            if (w > 0 && h > 0) {
-                renderer.attach(surface, w, h)
-                if (renderer.isReady) flushPendingEvents()
-            }
+        val request = SurfaceRequest(holder.surface, w, h)
+        val thread = renderThread
+        if (thread != null) {
+            postAttach(thread, request)
+            requestRender()
+            return
         }
+        val retiring = retiringThread
+        if (retiring != null && retiring.isAlive()) {
+            // Never start a second render thread while the previous one is alive.
+            pendingAttach = request
+            return
+        }
+        retiringThread = null
+        pendingAttach = null
+        postAttach(startRenderThread(), request)
         requestRender()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        val thread = renderThread
+        if (thread == null) {
+            // A deferred surface waits for its attach; keep its size current.
+            pendingAttach = pendingAttach?.copy(width = width, height = height)
+            return
+        }
         val surface = holder.surface
-        renderThread?.post {
+        thread.post {
             if (renderer.isReady) {
                 renderer.resize(width, height)
             } else {
@@ -335,7 +404,8 @@ internal class LauncherView(
     }
 
     private inner class SurfaceRenderer {
-        @Volatile private var ready = false
+        // Every field below is owned by the render thread.
+        private var ready = false
         private var width = 0
         private var height = 0
         private var uploaded: NativeSnapshot? = null
