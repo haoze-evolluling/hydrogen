@@ -69,8 +69,6 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 
 ## 技术架构
 
-界面参数和组件规范见 [UI 设计规范](docs/ui-design.md)。
-
 ### 分层与职责
 
 | 层 | 主要位置 | 职责 |
@@ -115,7 +113,6 @@ hydrogen/
 │   ├── gradlew / gradlew.bat             Gradle Wrapper（9.5.1）
 │   └── settings.gradle.kts
 ├── artwork/                              项目美术资源
-├── docs/rust-migration.md                Rust 迁移与验收记录
 ├── AGENTS.md                             开发约定
 ├── THIRD_PARTY_NOTICES.md                第三方图标库许可声明
 ├── LICENSE                               GPL-3.0
@@ -213,9 +210,6 @@ cd android
 ```
 
 需要一台 API 24 以上、支持 wgpu GL 后端的设备或模拟器（Debug 默认包含模拟器所需的 ABI）。测试覆盖应用目录缓存与自动 Dock、桌面配置与图片备份的往返、GPU 上下文重建与模糊档位、遥控器导航与返回、应用库滚动与行复用、Dock 编辑流程、设置面板层级以及更新解析。
-
-Rust 迁移与验收背景见 [docs/rust-migration.md](docs/rust-migration.md)。
-wgpu 迁移的最终记录见 [docs/wgpu-migration.md](docs/wgpu-migration.md)。
 
 ## 数据与配置
 
