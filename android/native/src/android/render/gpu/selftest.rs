@@ -671,68 +671,6 @@ const PARITY_CLIP: (f32, f32, f32, f32) = (50.0, 78.0, 96.0, 52.0);
 const PARITY_CLIP_RADIUS: f32 = 18.0;
 const PARITY_CLIP_OPACITY: f32 = 0.8;
 
-/// GLES baseline for the composition. Must be called with an EGL GLES3 context
-/// current (the Kotlin `withPBuffer` harness).
-pub fn batch_reference(width: i32, height: i32) -> Option<Vec<u8>> {
-    use crate::android::render::batch::Batch;
-    use crate::android::render::{gl, shader};
-    let (size_a, data_a) = parity_texture(0);
-    let (size_b, data_b) = parity_texture(1);
-    let (size_c, data_c) = parity_texture(2);
-    let tex_a = shader::texture_rgba(size_a, 32, &data_a);
-    let tex_b = shader::texture_rgba(size_b, 32, &data_b);
-    let tex_c = shader::texture_rgba(size_c, 32, &data_c);
-    if tex_a == 0 || tex_b == 0 || tex_c == 0 {
-        return None;
-    }
-    let view = Size { width, height };
-    let mut main = Batch::default();
-    add_parity_main(&mut main, tex_a, tex_b, tex_c);
-    main.upload();
-    main.draw(view, tex_c, Rect::new(0.25, 0.125, 0.5, 0.5), 0.0, 1.0);
-    main.draw(view, 0, Rect::new(0.0, 0.0, 1.0, 1.0), 6.0, 0.5);
-    let mut clip = Batch::default();
-    add_parity_clip(&mut clip, tex_a);
-    clip.upload();
-    clip.draw_clipped(
-        view,
-        Rect::new(PARITY_CLIP.0, PARITY_CLIP.1, PARITY_CLIP.2, PARITY_CLIP.3),
-        PARITY_CLIP_RADIUS,
-        PARITY_CLIP_OPACITY,
-    );
-    unsafe {
-        gl::Finish();
-    }
-    if !shader::check("batch gles reference") {
-        return None;
-    }
-    let mut bottom_up = vec![0u8; (width * height * 4) as usize];
-    unsafe {
-        gl::PixelStorei(gl::PACK_ALIGNMENT, 1);
-        gl::ReadPixels(
-            0,
-            0,
-            width,
-            height,
-            gl::RGBA,
-            gl::UNSIGNED_BYTE,
-            bottom_up.as_mut_ptr().cast(),
-        );
-    }
-    if !shader::check("batch gles readpixels") {
-        return None;
-    }
-    shader::delete_textures(&[tex_a, tex_b, tex_c]);
-    let row = width as usize * 4;
-    let mut top_down = vec![0u8; bottom_up.len()];
-    for y in 0..height as usize {
-        top_down[y * row..(y + 1) * row].copy_from_slice(
-            &bottom_up[(height as usize - 1 - y) * row..(height as usize - y) * row],
-        );
-    }
-    Some(top_down)
-}
-
 /// wgpu rendering of the same composition, off-screen.
 pub fn batch_wgpu(width: i32, height: i32) -> Option<Vec<u8>> {
     match batch_wgpu_result(width, height) {
@@ -768,7 +706,7 @@ fn batch_wgpu_result(width: i32, height: i32) -> Result<Vec<u8>, String> {
         let target = runtime.offscreen_target.ok_or("no offscreen target")?;
         let view = Size { width, height };
         let mut frame = Frame::new();
-        // Match the GLES pbuffer's initial transparent black destination so the
+        // Match the legacy pbuffer's initial transparent black destination so the
         // alpha channel goes through the same one-minus-src-alpha accumulation.
         frame.clear([0.0, 0.0, 0.0, 0.0]);
         let main = build_parity_main(tex_a, tex_b, tex_c);

@@ -11,14 +11,6 @@ use super::uniform::BatchUniform;
 use crate::android::render::batch::Batch;
 use crate::geometry::{Rect, Size};
 
-fn vertex_snapshot(batch: &Batch) -> Vec<BatchVertex> {
-    batch
-        .gpu_vertex_snapshot()
-        .into_iter()
-        .map(|(pos, uv, color)| BatchVertex { pos, uv, color })
-        .collect()
-}
-
 fn run_snapshot(batch: &Batch, crop_texture: u32, crop_uv: Rect) -> Vec<BatchRun> {
     let unit = Rect::new(0.0, 0.0, 1.0, 1.0);
     batch
@@ -53,7 +45,7 @@ pub fn record_batch(
     opacity: f32,
     clip: Option<(Rect, f32)>,
 ) {
-    if opacity <= 0.0 || batch.gpu_run_snapshot().is_empty() {
+    if opacity <= 0.0 || batch.gpu_run_count() == 0 {
         return;
     }
     let (clip_rect, clip_radius) = clip.unwrap_or((Rect::default(), -1.0));
@@ -73,10 +65,12 @@ pub fn record_batch(
         }
     }
     frame.push_batch(BatchDraw {
-        vertices: vertex_snapshot(batch),
+        vertices: batch.gpu_vertex_snapshot(),
         uniform,
         runs,
         scissor: None,
+        vertex_start: 0,
+        vertex_count: 0,
     });
 }
 
@@ -95,7 +89,7 @@ pub fn record_batch_scissored(
     clip: Option<(Rect, f32)>,
     scissor: [u32; 4],
 ) {
-    if opacity <= 0.0 || batch.gpu_run_snapshot().is_empty() {
+    if opacity <= 0.0 || batch.gpu_run_count() == 0 {
         return;
     }
     let (clip_rect, clip_radius) = clip.unwrap_or((Rect::default(), -1.0));
@@ -116,10 +110,12 @@ pub fn record_batch_scissored(
     }
     frame.push_batch_scissored(
         BatchDraw {
-            vertices: vertex_snapshot(batch),
+            vertices: batch.gpu_vertex_snapshot(),
             uniform,
             runs,
             scissor: Some(scissor),
+            vertex_start: 0,
+            vertex_count: 0,
         },
         scissor,
     );

@@ -56,8 +56,8 @@ class NativeRendererTest {
                 fun frame(now: Long) {
                     assertTrue(NativeBridge.frame(text, width, testHeight, 1f, blur, true, now) >= 0)
                 }
-                fun topBarHasInk() = pixels(344, 8, 130, 23, testHeight).any { it > 145 }
-                fun dockHasInk() = pixels(85, testHeight - 109, 300, 38, testHeight).any { it > 145 }
+                fun topBarHasInk() = pixels(344, 8, 130, 23).any { it > 145 }
+                fun dockHasInk() = pixels(85, testHeight - 109, 300, 38).any { it > 145 }
                 fun openOptions(depth: Int, title: String, now: Long) {
                     NativeOptions(title, listOf(NativeOption("选项", "", true)), false, false, null, depth).upload(0)
                     NativeBridge.page(NativePage.Options.ordinal, 0, now)
@@ -90,10 +90,7 @@ class NativeRendererTest {
         }
     }
 
-    private fun pixels(x: Int, y: Int, w: Int, h: Int, viewHeight: Int = height): List<Int> {
-        val data = checkNotNull(NativeBridge.readPixels(x, y, w, h))
-        return List(w * h) { data[it * 4].toInt() and 255 }
-    }
+    private fun pixels(x: Int, y: Int, w: Int, h: Int): List<Int> = GpuTestHarness.redChannel(x, y, w, h)
 
     @Test
     fun remoteRemembersBothRowsAndDistinguishesTapHoldAndWake() {
@@ -237,14 +234,20 @@ class NativeRendererTest {
 
                 val firstRowTop = cellTop(0)
                 val secondRowTop = cellTop(6)
-                repeat(2) { key(KeyEvent.KEYCODE_DPAD_DOWN); frame() }
+                key(KeyEvent.KEYCODE_DPAD_DOWN); frame()
                 assertEquals(firstRowTop, cellTop(0))
-                key(KeyEvent.KEYCODE_DPAD_DOWN); frame(48)
-                assertTrue(cellTop(6) in (firstRowTop + 1) until secondRowTop)
-                frame()
+                assertEquals("应用 6", focus().label)
+                key(KeyEvent.KEYCODE_DPAD_DOWN); frame()
                 assertEquals(firstRowTop, cellTop(6))
+                assertEquals("应用 12", focus().label)
+                key(KeyEvent.KEYCODE_DPAD_DOWN); frame(48)
+                assertTrue(cellTop(12) in (firstRowTop + 1) until secondRowTop)
+                frame()
+                assertEquals(firstRowTop, cellTop(12))
                 assertEquals("应用 18", focus().label)
-                repeat(2) { key(KeyEvent.KEYCODE_DPAD_UP); frame() }
+                key(KeyEvent.KEYCODE_DPAD_UP); frame()
+                assertEquals(firstRowTop, cellTop(12))
+                key(KeyEvent.KEYCODE_DPAD_UP); frame()
                 assertEquals(firstRowTop, cellTop(6))
                 key(KeyEvent.KEYCODE_DPAD_UP); frame(48)
                 assertTrue(cellTop(6) in (firstRowTop + 1) until secondRowTop)
@@ -462,8 +465,7 @@ class NativeRendererTest {
         wallpaper: Bitmap, sdk: Int = 33, w: Int = width, h: Int = height,
         exercise: (TextRasterizer) -> Unit,
     ) {
-        assertTrue(NativeBridge.createOffscreen(w, h, sdk))
-        try {
+        GpuTestHarness.withOffscreen(w, h, sdk) {
             assertTrue(NativeBridge.surfaceCreated(wallpaper, sdk))
             NativeBridge.ambient(75, false)
             val text = TextRasterizer(InstrumentationRegistry.getInstrumentation().targetContext.resources)
@@ -475,8 +477,6 @@ class NativeRendererTest {
                 assertTrue(NativeBridge.frame(text, w, h, 1f, blur, false, now) >= 0)
             }
             exercise(text)
-        } finally {
-            NativeBridge.surfaceDestroyed()
         }
     }
 }

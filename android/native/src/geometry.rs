@@ -112,7 +112,7 @@ pub enum PathSegment {
     Cubic(Point, Point, Point),
 }
 
-/// Continuous corners shared by the GLES mesh and the Android bitmap clip.
+/// Continuous corners shared by the renderer mesh and the Android bitmap clip.
 pub fn trace_smooth_rect(
     top_left: Point,
     bottom_right: Point,

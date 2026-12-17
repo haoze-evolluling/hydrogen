@@ -2,14 +2,12 @@ mod anim;
 mod artwork;
 mod batch;
 mod chrome;
-mod gl;
 mod glass;
 mod gpu;
 mod grid;
 mod home;
 mod panels;
 mod scene;
-mod shader;
 mod text;
 mod tile;
 
@@ -26,7 +24,7 @@ use std::cell::RefCell;
 use std::ptr::null_mut;
 use text::{TextCache, TextMode, TextPainter};
 
-// The renderer and its GL names belong to a single GLSurfaceView thread.
+// The renderer state belongs to a single dedicated render thread.
 thread_local! {
     static RENDER: RefCell<(Scene, TextCache)> = RefCell::new((Scene::default(), TextCache::default()));
 }
@@ -49,7 +47,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreated
     call(&mut env, 0, |env| {
         Ok(bitmap::with_rgba(env, &wallpaper, |w, h, stride, rgba| {
             with_render(|scene, text| {
-                // The previous cache belongs to the old EGL context.
+                // The previous cache belongs to the old GPU context.
                 *text = TextCache::default();
                 scene.init(
                     Size {
@@ -121,6 +119,22 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_createOffscree
     call(&mut env, 0, |_| {
         Ok(gpu::install_offscreen(width, height, sdk) as jboolean)
     })
+}
+
+/// Test-only: drop input state left by the previous instrumented test so each
+/// off-screen scene sequence starts from the same state as a fresh process.
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_resetSceneState<'local>(
+    mut env: JNIEnv<'local>,
+    _: JObject<'local>,
+) {
+    call(&mut env, (), |_| {
+        with_render(|scene, text| {
+            *scene = Scene::default();
+            *text = TextCache::default();
+        });
+        Ok(())
+    });
 }
 
 /// Read back the off-screen target, top-left origin, same coordinate
@@ -195,6 +209,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_frame<'local>(
     hint: jboolean,
     now: jlong,
 ) -> jint {
+    gpu::install_panic_hook();
     call(&mut env, -1, |env| {
         Ok(with_render(|scene, cache| {
             let action = scene.tick(now);

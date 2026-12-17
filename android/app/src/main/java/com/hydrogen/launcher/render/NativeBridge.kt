@@ -58,6 +58,7 @@ internal object NativeBridge {
     external fun surfaceChanged(width: Int, height: Int): Boolean
     external fun surfaceDestroyed()
     external fun createOffscreen(width: Int, height: Int, sdk: Int): Boolean
+    external fun resetSceneState()
     external fun readPixels(x: Int, y: Int, width: Int, height: Int): ByteArray?
     external fun wallpaper(wallpaper: Bitmap, crossfade: Boolean): Boolean
     external fun ambient(seconds: Int, dark: Boolean)

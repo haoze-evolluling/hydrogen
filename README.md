@@ -2,7 +2,7 @@
 
 Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher）。应用注册为系统的 HOME、LAUNCHER 与 LEANBACK_LAUNCHER 入口，可设为默认桌面。界面以遥控器操作为主，同时支持触摸屏。
 
-项目采用 Rust 核心与 Kotlin Android 外壳的混合架构：应用目录、图标磁贴、GLES 3.0 渲染、输入与焦点状态机、桌面配置模型、备份归档和更新版本解析由 Rust 实现，编译为 `libhydrogen.so`；Activity 与 View 生命周期、PackageManager 访问、文件选择器、文字栅格化、无障碍节点以及更新下载与安装由 Kotlin 实现。
+项目采用 Rust 核心与 Kotlin Android 外壳的混合架构：应用目录、图标磁贴、wgpu 渲染、输入与焦点状态机、桌面配置模型、备份归档和更新版本解析由 Rust 实现，编译为 `libhydrogen.so`；Activity 与 View 生命周期、PackageManager 访问、文件选择器、文字栅格化、无障碍节点以及更新下载与安装由 Kotlin 实现。
 
 版本号定义在 `android/gradle.properties`。
 
@@ -10,7 +10,7 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 
 ### 桌面与 Dock
 
-- 横向全屏、隐藏系统栏的沉浸式界面；启动时要求设备支持 GLES 3.0，不支持时提示并退出。
+- 横向全屏、隐藏系统栏的沉浸式界面；启动时在专用渲染线程创建 wgpu 上下文，失败时提示并退出。
 - 首页包含底部 Dock、按时段轮换的问候语、右上角时间与设置入口；未设为默认桌面时显示提示文字。
 - Dock 最多 8 个槽位，可放置应用库、设置与任意已安装应用；应用库与设置槽位在同一个 Dock 中各至多出现一次。
 - 长按 Dock 项打开编辑菜单：替换应用、添加应用、左移、右移、从 Dock 移除。应用库项不可替换或移除，Dock 至少保留 1 项，达到 8 项时不能继续添加。
@@ -74,16 +74,16 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 
 | 层 | 主要位置 | 职责 |
 | --- | --- | --- |
-| Kotlin 外壳 | `android/app` | Activity 与 View 生命周期、GLSurfaceView 与 EGL 上下文、JNI 调用、PackageManager 封装、文件选择与备份导入导出流程、文字栅格化、无障碍节点、更新网络请求与安装器交接 |
-| Rust 核心 | `android/native` | 应用目录扫描与索引缓存、图标磁贴生成与缓存、GLES 3.0 渲染器与着色器、焦点与输入状态机、页面路由、桌面配置模型与校验、备份 ZIP 读写、GitHub Release 解析与版本比较、像素分析 |
+| Kotlin 外壳 | `android/app` | Activity 与 View 生命周期、SurfaceView 宿主与专用渲染线程、JNI 调用、PackageManager 封装、文件选择与备份导入导出流程、文字栅格化、无障碍节点、更新网络请求与安装器交接 |
+| Rust 核心 | `android/native` | 应用目录扫描与索引缓存、图标磁贴生成与缓存、wgpu 渲染器与 WGSL 着色器、焦点与输入状态机、页面路由、桌面配置模型与校验、备份 ZIP 读写、GitHub Release 解析与版本比较、像素分析 |
 | JNI 边界 | `NativeBridge`、`NativeData`、`NativeDesktop`、`ReleaseDocument` | Kotlin 调用原生方法；Rust 在需要时回调 `AndroidData`、`AndroidTileCanvas`、`TextRasterizer` 与 `NativeTile` 完成平台操作 |
 
 ### 运行流程
 
-- 启动：`MainActivity` 创建 `LauncherView`（GLSurfaceView，GLES 3.0 上下文）。应用列表由 `AppRepository` 在 IO 线程通过 `NativeData.load` 加载；Rust 经 `AndroidData` 查询 PackageManager，经 `AndroidTileCanvas` 完成图标栅格化与裁剪，生成磁贴后组装为 `AppItem` 数组返回。
-- 快照：Kotlin 将应用、Dock、应用库与封面组合为 `NativeSnapshot`，连同设置面板数据 `NativeOptions` 一起投递到 GL 线程；Rust 上传纹理并保存当前状态。
-- 输入：按键、触摸与无障碍点击事件经队列投递到 GL 线程，由 Rust 的焦点和页面状态机处理。Rust 以位打包的整数返回结果（动作、索引、待机标志与编辑来源），Kotlin 据此启动应用、修改 Dock、打开系统设置或文件选择器等。
-- 渲染：Rust 每帧使用 GLES 3.0 绘制壁纸、Dock、网格、面板与玻璃效果。文字由 Kotlin 的 `TextRasterizer` 使用 Android `StaticLayout` 栅格化为位图，Rust 缓存纹理并绘制；时钟每分钟刷新。
+- 启动：`MainActivity` 创建 `LauncherView`（SurfaceView，专用渲染线程在 Surface 就绪后创建 wgpu 上下文）。应用列表由 `AppRepository` 在 IO 线程通过 `NativeData.load` 加载；Rust 经 `AndroidData` 查询 PackageManager，经 `AndroidTileCanvas` 完成图标栅格化与裁剪，生成磁贴后组装为 `AppItem` 数组返回。
+- 快照：Kotlin 将应用、Dock、应用库与封面组合为 `NativeSnapshot`，连同设置面板数据 `NativeOptions` 一起投递到渲染线程；Rust 上传纹理并保存当前状态。
+- 输入：按键、触摸与无障碍点击事件经队列投递到渲染线程，由 Rust 的焦点和页面状态机处理。Rust 以位打包的整数返回结果（动作、索引、待机标志与编辑来源），Kotlin 据此启动应用、修改 Dock、打开系统设置或文件选择器等。
+- 渲染：Rust 每帧使用 wgpu 绘制壁纸、Dock、网格、面板与玻璃效果。文字由 Kotlin 的 `TextRasterizer` 使用 Android `StaticLayout` 栅格化为位图，Rust 缓存纹理并绘制；时钟每分钟刷新。
 - 配置：Rust 负责桌面配置的校验、序列化与迁移，Kotlin 使用 `AtomicFile` 原子写入 `desktop.json`。备份与恢复由 Rust 生成、解析 ZIP，Kotlin 负责系统文件选择与图稿落盘。
 - 更新：Kotlin 使用 `HttpURLConnection` 检查与下载，Rust 解析 Release JSON 并比较版本，安装由系统安装器完成。
 
@@ -96,7 +96,7 @@ hydrogen/
 │   │   ├── src/main/java/com/hydrogen/launcher/
 │   │   │   ├── MainActivity.kt           Activity 入口、应用重扫、默认桌面检测
 │   │   │   ├── data/                     应用数据、桌面配置与存储、图稿、更新
-│   │   │   └── render/                   GLSurfaceView、JNI 桥、设置流程、无障碍
+│   │   │   └── render/                   SurfaceView 宿主、JNI 桥、设置流程、无障碍
 │   │   ├── src/main/assets/art/          内置壁纸
 │   │   ├── src/main/res/                 图标、横幅、主题与字符串
 │   │   ├── src/androidTest/              设备仪器测试
@@ -107,7 +107,7 @@ hydrogen/
 │   │   ├── src/update.rs                 Release JSON 解析与版本比较
 │   │   ├── src/pixels/                   图标底板、裁剪等像素分析
 │   │   ├── src/geometry.rs               布局几何与壁纸裁剪
-│   │   ├── src/android/                  JNI 入口、应用目录、磁贴绘制、GLES 渲染
+│   │   ├── src/android/                  JNI 入口、应用目录、磁贴绘制、wgpu 渲染
 │   │   └── tests/                        主机测试
 │   ├── build_apk.bat                     交互式 APK 构建脚本
 │   ├── gradle.properties                 版本号单一来源
@@ -130,7 +130,7 @@ hydrogen/
 - `cargo-ndk` 已加入 PATH；构建全部 ABI 时还需通过 rustup 安装 `aarch64-linux-android`、`armv7-linux-androideabi`、`i686-linux-android`、`x86_64-linux-android` 目标。
 - Gradle 由 Wrapper 自动下载（9.5.1）；构建使用 AGP 9.1.1 与 Kotlin 2.4.20。
 
-可直接用 Android Studio 打开 `android/` 目录。Gradle 会为每个变体调用 `cargo ndk` 编译 Rust 并把生成的 `jniLibs` 打包进 APK；Rust 侧使用 `gl_generator` 在构建时生成 GLES 3.0 绑定。
+可直接用 Android Studio 打开 `android/` 目录。Gradle 会为每个变体调用 `cargo ndk` 编译 Rust 并把生成的 `jniLibs` 打包进 APK；Rust 侧使用 wgpu 31.0.1 的 GL 后端与 WGSL 着色器（着色器在编译时嵌入）。
 
 ### 构建命令
 
@@ -187,8 +187,8 @@ Release 必须配置签名，否则构建在 `preReleaseBuild` 阶段报错。�
 
 调试要点：
 
-- 设备必须支持 GLES 3.0，否则启动时提示“无法启动桌面渲染”并退出。
-- 日志标签：`HydrogenRender`（渲染与 GL 错误）、`HydrogenDesktop`（设置保存与备份）、`AppRepository`（应用加载失败）。
+- 设备需支持 wgpu 的 GL 后端；无法创建 GPU 上下文时提示“无法启动桌面渲染”并退出。
+- 日志标签：`HydrogenRender`（渲染与 GPU 错误）、`HydrogenDesktop`（设置保存与备份）、`AppRepository`（应用加载失败）。
 - 更新功能需要网络可访问 GitHub API；接口限流或网络失败会在设置面板中显示对应提示。
 - 模拟器可使用 Debug 默认包含的 `x86_64` ABI；电视盒子使用 Release 的 ARM ABI。
 
@@ -210,9 +210,10 @@ cd android
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-需要一台 API 24 以上、支持 GLES 3.0 的设备或模拟器（Debug 默认包含模拟器所需的 ABI）。测试覆盖应用目录缓存与自动 Dock、桌面配置与图片备份的往返、GL 上下文重建与模糊档位、遥控器导航与返回、应用库滚动与行复用、Dock 编辑流程、设置面板层级以及更新解析。
+需要一台 API 24 以上、支持 wgpu GL 后端的设备或模拟器（Debug 默认包含模拟器所需的 ABI）。测试覆盖应用目录缓存与自动 Dock、桌面配置与图片备份的往返、GPU 上下文重建与模糊档位、遥控器导航与返回、应用库滚动与行复用、Dock 编辑流程、设置面板层级以及更新解析。
 
 Rust 迁移与验收背景见 [docs/rust-migration.md](docs/rust-migration.md)。
+wgpu 迁移的最终记录见 [docs/wgpu-migration.md](docs/wgpu-migration.md)。
 
 ## 数据与配置
 

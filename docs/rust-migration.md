@@ -1,5 +1,7 @@
 # Hydrogen Rust 迁移验收记录
 
+> 注：本文记录 wgpu 迁移之前的历史状态，其中「GLES 3.0 渲染」字样均指已被 wgpu 渲染器取代的旧实现；当前架构见 [wgpu-migration.md](wgpu-migration.md)。
+
 采用 Rust 核心与 Kotlin Android 适配层。Rust 负责图标与应用数据、GLES 3.0 渲染与焦点状态、桌面配置和备份规则、更新版本与安装包选择。Kotlin 负责 Activity 和 View 生命周期、系统服务、文件选择器、文字栅格化及无障碍节点。Gradle 负责编译、签名和打包 APK。
 
 ## 迁移时的验证结果

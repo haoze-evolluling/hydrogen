@@ -67,15 +67,15 @@
 
 ### Phase 3: 测试、清理与验收
 
-- [ ] Task 14: 重写 Android 仪器测试的 wgpu 离屏支架
-- [ ] Task 15: 删除 GLES 3.0 绑定、GLSL 与旧管线代码
-- [ ] Task 16: 更新文档与迁移验收记录
+- [x] Task 14: 重写 Android 仪器测试的 wgpu 离屏支架
+- [x] Task 15: 删除 GLES 3.0 绑定、GLSL 与旧管线代码
+- [x] Task 16: 更新文档与迁移验收记录
 - [ ] Task 17: 全量回归与性能验收
 
 ### Checkpoint: Complete
 
 - [ ] 所有任务验收标准满足，全量测试通过，构建与签名/对齐检查通过
-- [ ] 生产代码中无 GLES/EGL/GLSurfaceView 引用，`gl_generator` 已移除
+- [x] 生产代码中无 GLES/EGL/GLSurfaceView 引用，`gl_generator` 已移除
 - [ ] 性能与参考帧结果达到确认后的阈值
 - [ ] 待用户复核后按仓库约定提交（中文 Conventional Commit）
 

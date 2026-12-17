@@ -18,18 +18,25 @@ use jni::JNIEnv;
 use jni::objects::JObject;
 use std::cell::RefCell;
 
+const UNIFORM_ARENA_CAPACITY: usize = 256 * 1024;
+const UNIFORM_POOL_BYTES: usize = UNIFORM_ARENA_CAPACITY * 5;
+
 pub struct GpuRuntime {
     pub context: GpuContext,
     pub textures: TextureStore,
     pub batch_pipeline: BatchPipeline,
     pub tile_pipeline: TilePipeline,
     pub glass_pipelines: GlassPipelines,
+    /// One buffer backs all five dynamic-uniform arenas (one upload per frame).
+    pub uniform_buffer: wgpu::Buffer,
     pub batch_arena: UniformArena,
     pub tile_arena: UniformArena,
     pub crop_arena: UniformArena,
     pub blur_arena: UniformArena,
     pub surface_arena: UniformArena,
     pub frame: Frame,
+    /// Reused vertex staging buffer for the batch pipeline (grown on demand).
+    pub vertex_buffer: Option<wgpu::Buffer>,
     /// 1x1 opaque white texture used whenever a draw has no texture (handle 0).
     pub white: TextureHandle,
     /// Set for off-screen test contexts: the texture `submit_frame` renders into.
@@ -53,18 +60,57 @@ impl GpuRuntime {
         let tile_pipeline = TilePipeline::create(&context, textures.layout())?;
         let glass_pipelines = GlassPipelines::create(&context, textures.layout(), sdk)?;
         let device = context.device().clone();
+        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hydrogen-uniform-pool"),
+            size: UNIFORM_POOL_BYTES as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let base = |index: usize| index * UNIFORM_ARENA_CAPACITY;
+        let batch_arena = UniformArena::new_shared::<BatchUniform>(
+            &device,
+            &uniform_buffer,
+            base(0),
+            UNIFORM_ARENA_CAPACITY,
+        );
+        let tile_arena = UniformArena::new_shared::<TileUniform>(
+            &device,
+            &uniform_buffer,
+            base(1),
+            UNIFORM_ARENA_CAPACITY,
+        );
+        let crop_arena = UniformArena::new_shared::<GlassCropUniform>(
+            &device,
+            &uniform_buffer,
+            base(2),
+            UNIFORM_ARENA_CAPACITY,
+        );
+        let blur_arena = UniformArena::new_shared::<GlassBlurUniform>(
+            &device,
+            &uniform_buffer,
+            base(3),
+            UNIFORM_ARENA_CAPACITY,
+        );
+        let surface_arena = UniformArena::new_shared::<GlassSurfaceUniform>(
+            &device,
+            &uniform_buffer,
+            base(4),
+            UNIFORM_ARENA_CAPACITY,
+        );
         Some(Self {
             context,
             textures,
             batch_pipeline,
             tile_pipeline,
             glass_pipelines,
-            batch_arena: UniformArena::new_for::<BatchUniform>(&device),
-            tile_arena: UniformArena::new_for::<TileUniform>(&device),
-            crop_arena: UniformArena::new_for::<GlassCropUniform>(&device),
-            blur_arena: UniformArena::new_for::<GlassBlurUniform>(&device),
-            surface_arena: UniformArena::new_for::<GlassSurfaceUniform>(&device),
+            uniform_buffer,
+            batch_arena,
+            tile_arena,
+            crop_arena,
+            blur_arena,
+            surface_arena,
             frame: Frame::new(),
+            vertex_buffer: None,
             white,
             offscreen_target: None,
         })
@@ -90,6 +136,8 @@ impl GpuRuntime {
             batch: &self.batch_pipeline,
             tile: &self.tile_pipeline,
             glass: &self.glass_pipelines,
+            vertex_buffer: &mut self.vertex_buffer,
+            uniform_buffer: &self.uniform_buffer,
             batch_arena: &mut self.batch_arena,
             tile_arena: &mut self.tile_arena,
             crop_arena: &mut self.crop_arena,
@@ -113,7 +161,7 @@ impl GpuRuntime {
                 Some(entry) => entry.size,
                 None => {
                     log_error("submit frame: offscreen target was deleted");
-                    self.frame = Frame::new();
+                    self.frame.reset();
                     return false;
                 }
             };
@@ -130,7 +178,7 @@ impl GpuRuntime {
                     }
                 }
             };
-            self.frame = Frame::new();
+            self.frame.reset();
             return ok;
         }
         let mut attempt = 0;
@@ -143,7 +191,7 @@ impl GpuRuntime {
                 }
                 Err(error) => {
                     log_error(&format!("submit frame acquire: {error}"));
-                    self.frame = Frame::new();
+                    self.frame.reset();
                     return false;
                 }
             }
@@ -153,7 +201,7 @@ impl GpuRuntime {
             .create_view(&wgpu::TextureViewDescriptor::default());
         let size = self.context.size();
         let result = self.submit_to_view(&view, size.width as u32, size.height as u32);
-        self.frame = Frame::new();
+        self.frame.reset();
         match result {
             Ok(()) => {
                 self.context.queue().present(surface_texture);
@@ -301,14 +349,14 @@ pub fn read_offscreen_pixels(x: i32, y: i32, width: i32, height: i32) -> Option<
 /// Clear the pending frame command list at the start of a Scene::frame.
 pub fn begin_frame() {
     with_runtime(|runtime| {
-        runtime.frame = Frame::new();
+        runtime.frame.reset();
     });
 }
 
 /// Drop a partially recorded frame after a failed Scene::frame.
 pub fn discard_frame() {
     with_runtime(|runtime| {
-        runtime.frame = Frame::new();
+        runtime.frame.reset();
     });
 }
 

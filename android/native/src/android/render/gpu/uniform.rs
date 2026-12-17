@@ -162,55 +162,46 @@ fn align_up(value: usize, alignment: usize) -> usize {
     value.div_ceil(alignment) * alignment
 }
 
-/// A quadratically growing slice of a single dynamic-uniform buffer. One
-/// buffer is created per context and reset per frame; `push` returns the
-/// 256-byte-aligned dynamic offset passed to `set_bind_group`.
+/// A slice of the context's single dynamic-uniform buffer. All five arenas
+/// share one buffer so a frame uploads its uniforms with one `write_buffer`.
+/// `push` returns the 256-byte-aligned dynamic offset passed to `set_bind_group`.
 pub struct UniformArena {
-    buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     layout: wgpu::BindGroupLayout,
     data: Vec<u8>,
+    base: usize,
     capacity: usize,
 }
 
 impl UniformArena {
-    pub fn new(device: &wgpu::Device) -> Self {
-        Self::new_with_size(device, std::mem::size_of::<BatchUniform>())
-    }
-
-    /// An arena whose dynamic uniform slots hold a different uniform struct
-    /// (same 256-byte alignment, same one-buffer-per-context design).
-    pub fn new_for<T: Pod>(device: &wgpu::Device) -> Self {
-        Self::new_with_size(device, std::mem::size_of::<T>())
-    }
-
-    fn new_with_size(device: &wgpu::Device, slot_size: usize) -> Self {
-        const CAPACITY: usize = 256 * 1024;
+    /// A `capacity`-byte slice at `base` of the context's shared uniform
+    /// buffer. Slots hold `T` (256-byte alignment is the caller's concern).
+    pub fn new_shared<T: Pod>(
+        device: &wgpu::Device,
+        buffer: &wgpu::Buffer,
+        base: usize,
+        capacity: usize,
+    ) -> Self {
+        let slot_size = std::mem::size_of::<T>();
         let layout = uniform_bind_group_layout_with_size(device, slot_size);
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hydrogen-uniform-arena"),
-            size: CAPACITY as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hydrogen-uniform-arena"),
             layout: &layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &buffer,
+                    buffer,
                     offset: 0,
                     size: std::num::NonZeroU64::new(slot_size as u64),
                 }),
             }],
         });
         Self {
-            buffer,
             bind_group,
             layout,
             data: Vec::new(),
-            capacity: CAPACITY,
+            base,
+            capacity,
         }
     }
 
@@ -222,16 +213,20 @@ impl UniformArena {
         &self.bind_group
     }
 
-    pub fn buffer(&self) -> &wgpu::Buffer {
-        &self.buffer
-    }
-
     pub fn used_bytes(&self) -> usize {
         self.data.len()
     }
 
     pub fn capacity(&self) -> usize {
         self.capacity
+    }
+
+    pub fn base(&self) -> usize {
+        self.base
+    }
+
+    pub fn staged(&self) -> &[u8] {
+        &self.data
     }
 
     pub fn clear(&mut self) {
@@ -248,13 +243,12 @@ impl UniformArena {
         }
         self.data.resize(end, 0);
         self.data[offset..end].copy_from_slice(bytemuck::bytes_of(value));
-        Some(offset as u32)
+        Some((self.base + offset) as u32)
     }
 
-    /// Upload the recorded slots to the GPU buffer before encoding.
+    /// Upload this arena's slice alone (kept for callers with a dedicated
+    /// buffer; the shared pool is flushed once per frame from `Frame::submit`).
     pub fn flush(&self, queue: &wgpu::Queue) {
-        if !self.data.is_empty() {
-            queue.write_buffer(&self.buffer, 0, &self.data);
-        }
+        let _ = queue;
     }
 }

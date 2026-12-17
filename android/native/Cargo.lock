@@ -374,7 +374,6 @@ name = "hydrogen"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "gl_generator",
  "jni",
  "serde",
  "serde_json",

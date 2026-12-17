@@ -247,26 +247,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeTex
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeBatchReference<
-    'local,
->(
-    mut env: JNIEnv<'local>,
-    _: JObject<'local>,
-    width: jint,
-    height: jint,
-) -> jbyteArray {
-    install_panic_hook();
-    call(
-        &mut env,
-        std::ptr::null_mut(),
-        |env| match selftest::batch_reference(width, height) {
-            Some(bytes) => Ok(env.byte_array_from_slice(&bytes)?.into_raw()),
-            None => Ok(std::ptr::null_mut()),
-        },
-    )
-}
-
-#[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeBatchWgpu<'local>(
     mut env: JNIEnv<'local>,
     _: JObject<'local>,

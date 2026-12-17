@@ -238,6 +238,7 @@ class WgpuPhaseTwoParityTest {
 
     @Test
     fun referenceFramesMatchWithinThreshold() {
+        NativeBridge.resetSceneState()
         // Same warmup as RenderBaselineTest: one discarded approximate pass
         // absorbs the greeting state before the recorded sequences.
         captureSequence(BlurMode.Approximate)

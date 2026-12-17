@@ -1,7 +1,7 @@
 //! `GpuContext` owns the wgpu instance/adapter/device/queue stack and, when it
 //! is attached to a Java Surface, the wgpu surface and its configuration.
 //!
-//! Creation rarely fails on the accepted MuMu device (wgpu's GLES backend is
+//! Creation rarely fails on the accepted MuMu device (wgpu's GL backend is
 //! the only accepted backend); every failure is returned as a `GpuError` and
 //! logged with the `HydrogenRender` tag, never via a panic across JNI.
 
@@ -42,6 +42,11 @@ pub struct GpuContext {
 fn new_instance() -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = BACKENDS;
+    // wgpu's build-config default turns on backend validation/debug output in
+    // debug builds (extra driver round trips on the GL path). The wgpu-core
+    // validation and our labelled error scopes stay enabled; only the backend
+    // debug hooks are turned off for a steady per-frame cost.
+    descriptor.flags = wgpu::InstanceFlags::empty();
     wgpu::Instance::new(descriptor)
 }
 
@@ -82,7 +87,7 @@ fn validate_size(width: i32, height: i32, max: u32) -> Result<Size, GpuError> {
     Ok(Size { width, height })
 }
 
-/// Prefer a non-sRGB format: the legacy GLES path does no sRGB decode on
+/// Prefer a non-sRGB format: the legacy GL path does no sRGB decode on
 /// read and every wgpu attachment must keep that blend behaviour.
 pub fn choose_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
     formats

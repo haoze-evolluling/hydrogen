@@ -14,9 +14,6 @@ zip = { version = "9.9.0", default-features = false }
 wgpu = { version = "=31.0.1", default-features = false, features = ["std", "vulkan", "gles", "wgsl"] }
 bytemuck = { version = "1", features = ["derive"] }
 
-[build-dependencies]
-gl_generator = "0.14"
-
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { version = "0.21.1", default-features = false }
 sha2 = "0.10"

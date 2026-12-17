@@ -185,7 +185,7 @@ androidComponents {
             release.set(isRelease)
             cargoTarget.set(layout.buildDirectory.dir("rust/${variant.name}/target"))
             libraries.set(layout.buildDirectory.dir("rust/${variant.name}/jniLibs"))
-            sources.from(rustWorkspace.files("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "build.rs"))
+            sources.from(rustWorkspace.files("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"))
             sources.from(rustWorkspace.dir("src").asFileTree)
         }
         variant.sources.jniLibs!!.addGeneratedSourceDirectory(buildRust, BuildRust::libraries)

@@ -1,6 +1,5 @@
 package com.hydrogen.launcher.render
 
-import android.opengl.GLSurfaceView
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,7 +15,7 @@ class AmbientClockTest {
         launcher.press(KeyEvent.KEYCODE_DPAD_UP)
         launcher.press(KeyEvent.KEYCODE_DPAD_LEFT)
         launcher.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        launcher.await("static dark clock") { launcher.view.renderMode == GLSurfaceView.RENDERMODE_WHEN_DIRTY }
+        launcher.await("static dark clock") { launcher.view.renderMode == LauncherView.RENDERMODE_WHEN_DIRTY }
         fun wake(node: AccessibilityNodeInfo): Boolean {
             if (node.contentDescription?.contains("按任意键解锁") == true) {
                 return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -27,7 +26,7 @@ class AmbientClockTest {
             automation.rootInActiveWindow?.let(::wake) == true
         }
         launcher.await("awake home screen") {
-            launcher.view.renderMode == GLSurfaceView.RENDERMODE_CONTINUOUSLY &&
+            launcher.view.renderMode == LauncherView.RENDERMODE_CONTINUOUSLY &&
                 launcher.state().nodes.any { it.editable }
         }
     }

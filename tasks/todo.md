@@ -344,14 +344,14 @@
 **Description:** 替换 `NativeRendererTest` 中 EGL14 pbuffer 的 `withRenderer`（约 50 行）和 `GLES30.glReadPixels` 的 `pixels` 辅助：新增 NativeBridge 的 wgpu 离屏测试入口（`createOffscreen(width,height,sdk)`，在无 Surface 的 GpuContext 上建可读回的目标纹理），`readPixels(x,y,w,h) -> ByteArray` 返回与旧测试相同坐标约定（旧 helper 的 `viewHeight - y - h` 翻转要改写）。`AmbientClockTest` 的 `GLSurfaceView.RENDERMODE_*` 改 `LauncherView` 的等价常量。保证既有 20 个仪器测试（NativeRendererTest 8 个）全过；无 android.opengl import 留在 androidTest。
 
 **Acceptance criteria:**
-- [ ] `androidTest` 不再 import EGL14/GLES30/GLSurfaceView；`withRenderer` 全部走 wgpu 离屏设备
-- [ ] 全量 `connectedDebugAndroidTest` 通过（与迁移前同数量），新增的像素比对/阈值检查也通过
-- [ ] 离屏设备的创建/销毁可重复（每用例独立），无跨用例泄漏
+- [x] `androidTest` 不再 import EGL14/GLES30/GLSurfaceView；`withRenderer` 全部走 wgpu 离屏设备
+- [x] 全量 `connectedDebugAndroidTest` 通过（与迁移前同数量），新增的像素比对/阈值检查也通过
+- [x] 离屏设备的创建/销毁可重复（每用例独立），无跨用例泄漏
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest`
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=all`
-- [ ] Manual check: 抽查一个原用例的断言数值与迁移前一致
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest`
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=all`
+- [x] Manual check: 抽查一个原用例的断言数值与迁移前一致
 
 **Dependencies:** Task 12, Task 13
 
@@ -369,14 +369,14 @@
 **Description:** 在全部测试通过后清理：删除 `android/native/src/android/render/gl.rs`、`build.rs` 的 gl_generator 生成段（乃至整个 build.rs 与 `[build-dependencies] gl_generator`）、`Cargo.lock` 相关；确保无 `cargo:rustc-link-lib=GLESv3`；删除所有旧 GLSL 文件（各管线任务已用 `.wgsl` 替代）；删除 `shader.rs` 的 GL 编译 API 与全局 gl 引用；清理注释里的 EGL 说法；`HydrogenGL` 日志标签统一为 `HydrogenRender`。
 
 **Acceptance criteria:**
-- [ ] `rg -n "gl::|gl_generator|GLESv3|GLSurfaceView|EGL14|GLES30|#version 300" android/app/src/main android/native` 无匹配（文档/历史记录除外）
-- [ ] 不存在 `gl.rs`、旧 `.vert/.frag` 与 `build.rs` 的 GL 段；`cargo tree` 无 gl_generator
-- [ ] 清理后全量主机测试与仪器测试仍通过、四 ABI 构建通过
+- [x] `rg -n "gl::|gl_generator|GLESv3|GLSurfaceView|EGL14|GLES30|#version 300" android/app/src/main android/native` 无匹配（文档/历史记录除外）
+- [x] 不存在 `gl.rs`、旧 `.vert/.frag` 与 `build.rs` 的 GL 段；`cargo tree` 无 gl_generator
+- [x] 清理后全量主机测试与仪器测试仍通过、四 ABI 构建通过
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`；`cd android; .\gradlew.bat connectedDebugAndroidTest`
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=all`
-- [ ] Manual check: grep 无残留、`cargo build --locked` 可离线恢复
+- [x] Tests pass: `cd android/native; cargo test`；`cd android; .\gradlew.bat connectedDebugAndroidTest`
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=all`
+- [x] Manual check: grep 无残留、`cargo build --locked` 可离线恢复
 
 **Dependencies:** Task 14
 
@@ -394,14 +394,14 @@
 **Description:** 更新 `README.md` 中所有 GLES 3.0 表述（简介、技术架构分层表、运行流程、目录结构、构建说明、调试要点「设备必须支持 GLES 3.0」→ wgpu 的说明）；新增 `docs/wgpu-migration.md`，记录最终架构、参考帧对比、性能对照（对照 Task 1 基线）、设备覆盖、遗留事项；在 `docs/rust-migration.md` 注明 GLES 3.0 字样已被 wgpu 取代的历史语境。不要改 `docs/ui-design.md` 的规范内容（只在其引用 shader 的路径若变化时校正）。
 
 **Acceptance criteria:**
-- [ ] README 的 GLES 3.0、GLSurfaceView、gl_generator 等描述全部改为 wgpu 事实，且无过期命令
-- [ ] `docs/wgpu-migration.md` 含迁移后性能/画面对照表、测试数量与设备清单、未解决风险
-- [ ] 所有文档链接可用，术语一致（wgpu 小写）
+- [x] README 的 GLES 3.0、GLSurfaceView、gl_generator 等描述全部改为 wgpu 事实，且无过期命令
+- [x] `docs/wgpu-migration.md` 含迁移后性能/画面对照表、测试数量与设备清单、未解决风险
+- [x] 所有文档链接可用，术语一致（wgpu 小写）
 
 **Verification:**
-- [ ] Tests pass: N/A（文档）
-- [ ] Build succeeds: N/A
-- [ ] Manual check: grep 全文无过期「GLES 3.0 渲染器」表述；链接逐条打开
+- [x] Tests pass: N/A（文档）
+- [x] Build succeeds: N/A
+- [x] Manual check: grep 全文无过期「GLES 3.0 渲染器」表述；链接逐条打开
 
 **Dependencies:** Task 15
 
@@ -417,15 +417,15 @@
 **Description:** 跑终检并写结果报告：`cargo fmt --check`、`cargo clippy --all-targets`、`cargo test`；`gradlew assembleDebug`（4 ABI）、`assembleRelease`（2 ARM）、`connectedDebugAndroidTest` 全量；`apksigner verify` 与 16 KiB zip 对齐检查；逐条重跑 Task 1 的参考帧比对与性能测量（同设备同条件）；核对 APK 体积。把阈值结果附 `docs/wgpu-migration.md` 末节。任何不达标不得收尾。
 
 **Acceptance criteria:**
-- [ ] 全量测试通过（Rust 主机 + Android 仪器测试），clippy/fmt 无告警，构建成功
+- [x] 全量测试通过（Rust 主机 + Android 仪器测试），clippy/fmt 无告警，构建成功
 - [ ] 画面：42 帧在确认阈值内；性能：达到已确认的性能门槛；APK 体积差已在记录中
-- [ ] 生成签名 Release 的 v2/v3 签名与 16 KiB ZIP 对齐检查结果
+- [x] 生成签名 Release 的 v2/v3 签名与 16 KiB ZIP 对齐检查结果
 - [ ] 所有任务完成、工作区干净、按 AGENTS.md 用中文 Conventional Commit 提交
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`；`cd android; .\gradlew.bat connectedDebugAndroidTest`
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebug`；`.\gradlew.bat assembleRelease`
-- [ ] Manual check: 复跑参考帧 manifest 与性能表；`git status` 仅含相关改动
+- [x] Tests pass: `cd android/native; cargo test`；`cd android; .\gradlew.bat connectedDebugAndroidTest`
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebug`；`.\gradlew.bat assembleRelease`
+- [x] Manual check: 复跑参考帧 manifest 与性能表；`git status` 仅含相关改动
 
 **Dependencies:** Task 16
 
@@ -438,5 +438,5 @@
 
 - [ ] Task 1-17 验收标准全部满足
 - [ ] 全量测试、构建、签名对齐与性能验收通过
-- [ ] 生产代码中无 GLES/EGL/GLSurfaceView，`gl_generator` 已移除
+- [x] 生产代码中无 GLES/EGL/GLSurfaceView，`gl_generator` 已移除
 - [ ] 用户复核后提交

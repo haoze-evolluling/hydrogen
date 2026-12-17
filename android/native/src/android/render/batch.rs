@@ -1,3 +1,4 @@
+use super::gpu::BatchVertex;
 use crate::geometry::{Edge, Point, Rect, Size};
 
 #[repr(C)]
@@ -326,19 +327,21 @@ impl Batch {
 }
 
 /// CPU snapshots consumed by the wgpu `gpu::batch::record_batch` bridge. The
-/// geometry stays owned by this file; only the plain float tuples cross over.
+/// geometry stays owned by this file; only the plain vertex data crosses over.
 impl Batch {
-    pub(crate) fn gpu_vertex_snapshot(&self) -> Vec<([f32; 2], [f32; 2], [f32; 4])> {
+    pub(crate) fn gpu_vertex_snapshot(&self) -> Vec<BatchVertex> {
         self.vertices
             .iter()
-            .map(|v| {
-                (
-                    [v.pos.x, v.pos.y],
-                    [v.uv.x, v.uv.y],
-                    [v.color.r, v.color.g, v.color.b, v.color.a],
-                )
+            .map(|v| BatchVertex {
+                pos: [v.pos.x, v.pos.y],
+                uv: [v.uv.x, v.uv.y],
+                color: [v.color.r, v.color.g, v.color.b, v.color.a],
             })
             .collect()
+    }
+
+    pub(crate) fn gpu_run_count(&self) -> usize {
+        self.runs.len()
     }
 
     pub(crate) fn gpu_run_snapshot(&self) -> Vec<(u32, u32, u32)> {

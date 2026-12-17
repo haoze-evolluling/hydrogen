@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Dedicated render thread with its own Looper. Every renderer entry point runs
- * on this thread, mirroring the GLSurfaceView thread model without EGL.
+ * on this thread, mirroring the retired view's dedicated render thread model.
  */
 internal class RenderThread(private val name: String) {
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")

@@ -38,9 +38,9 @@ internal class LauncherView(
     private val onFailure: (LauncherView) -> Unit,
 ) : SurfaceView(context), SurfaceHolder.Callback {
     companion object {
-        /** Same value as the retired GLSurfaceView.RENDERMODE_CONTINUOUSLY. */
+        /** Same value as the retired view's continuous render mode. */
         const val RENDERMODE_CONTINUOUSLY = 1
-        /** Same value as the retired GLSurfaceView.RENDERMODE_WHEN_DIRTY. */
+        /** Same value as the retired view's when-dirty render mode. */
         const val RENDERMODE_WHEN_DIRTY = 0
     }
 
@@ -111,7 +111,7 @@ internal class LauncherView(
 
     @Volatile private var renderModeBacking = RENDERMODE_CONTINUOUSLY
 
-    /** The two modes of the retired GLSurfaceView, with the same values. */
+    /** The two render modes of the retired view, with the same values. */
     var renderMode: Int
         get() = renderModeBacking
         set(value) {

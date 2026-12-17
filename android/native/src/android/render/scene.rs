@@ -543,7 +543,7 @@ impl Scene {
         self.dock_contents.upload();
         self.ambient.clear();
         if self.ambient_alpha.value > 0.0 {
-            // The emulator's host GLES path drops the first run of this batch.
+            // The emulator's host GL path drops the first run of this batch.
             // Reserve it with an invisible quad from another texture so the
             // ambient background keeps its own draw.
             let guard = if self.dark_clock { self.wallpaper } else { 0 };

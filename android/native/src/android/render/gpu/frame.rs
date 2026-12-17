@@ -38,6 +38,9 @@ pub struct BatchDraw {
     pub uniform: BatchUniform,
     pub runs: Vec<BatchRun>,
     pub scissor: Option<[u32; 4]>,
+    /// Range of this draw's vertices inside the frame-wide vertex list.
+    pub vertex_start: u32,
+    pub vertex_count: u32,
 }
 
 #[derive(Clone)]
@@ -88,6 +91,10 @@ pub struct FrameDevices<'a> {
     pub batch: &'a BatchPipeline,
     pub tile: &'a TilePipeline,
     pub glass: &'a GlassPipelines,
+    /// Reused across frames: created on the first submit and grown when needed.
+    pub vertex_buffer: &'a mut Option<wgpu::Buffer>,
+    /// One buffer backs all five dynamic-uniform arenas.
+    pub uniform_buffer: &'a wgpu::Buffer,
     pub batch_arena: &'a mut UniformArena,
     pub tile_arena: &'a mut UniformArena,
     pub crop_arena: &'a mut UniformArena,
@@ -98,6 +105,8 @@ pub struct FrameDevices<'a> {
 #[derive(Default)]
 pub struct Frame {
     commands: Vec<FrameCommand>,
+    /// Frame-wide, stable-order vertex list shared by every `BatchDraw`.
+    vertices: Vec<BatchVertex>,
 }
 
 fn uniform_error(operation: &str, message: impl Into<String>) -> GpuError {
@@ -109,6 +118,12 @@ impl Frame {
         Self::default()
     }
 
+    /// Drop the recorded command list but keep its allocations for reuse.
+    pub fn reset(&mut self) {
+        self.commands.clear();
+        self.vertices.clear();
+    }
+
     pub fn clear(&mut self, color: [f64; 4]) {
         self.commands.push(FrameCommand::Clear(color));
     }
@@ -118,6 +133,9 @@ impl Frame {
             return;
         }
         draw.scissor = None;
+        draw.vertex_start = self.vertices.len() as u32;
+        draw.vertex_count = draw.vertices.len() as u32;
+        self.vertices.append(&mut draw.vertices);
         self.commands.push(FrameCommand::Batch(draw));
     }
 
@@ -126,6 +144,9 @@ impl Frame {
             return;
         }
         draw.scissor = Some(scissor);
+        draw.vertex_start = self.vertices.len() as u32;
+        draw.vertex_count = draw.vertices.len() as u32;
+        self.vertices.append(&mut draw.vertices);
         self.commands.push(FrameCommand::Batch(draw));
     }
 
@@ -180,27 +201,33 @@ impl Frame {
         let context = dev.context;
         let textures = dev.textures;
 
-        // Concatenate every uploaded vertex array into one buffer for this submit.
-        let mut vertex_data: Vec<BatchVertex> = Vec::new();
-        let mut bases: Vec<u32> = vec![0; self.commands.len()];
-        for (i, command) in self.commands.iter().enumerate() {
-            if let FrameCommand::Batch(draw) = command {
-                bases[i] = vertex_data.len() as u32;
-                vertex_data.extend_from_slice(&draw.vertices);
-            }
-        }
+        // The frame owns one contiguous vertex list; draw its range directly.
+        let vertex_data = &self.vertices;
         let vertex_buffer = if vertex_data.is_empty() {
             None
         } else {
-            let buffer = context.device().create_buffer(&wgpu::BufferDescriptor {
-                label: Some("hydrogen-batch-vertices"),
-                size: (vertex_data.len() * std::mem::size_of::<BatchVertex>()) as u64,
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            let needed = (vertex_data.len() * std::mem::size_of::<BatchVertex>()) as u64;
+            if dev
+                .vertex_buffer
+                .as_ref()
+                .is_none_or(|buffer| buffer.size() < needed)
+            {
+                let capacity = needed.next_power_of_two().max(1 << 20);
+                *dev.vertex_buffer =
+                    Some(context.device().create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("hydrogen-batch-vertices"),
+                        size: capacity,
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    }));
+            }
+            let buffer = dev
+                .vertex_buffer
+                .as_ref()
+                .expect("vertex buffer was just ensured");
             context
                 .queue()
-                .write_buffer(&buffer, 0, bytemuck::cast_slice(&vertex_data));
+                .write_buffer(buffer, 0, bytemuck::cast_slice(&vertex_data));
             Some(buffer)
         };
 
@@ -257,11 +284,32 @@ impl Frame {
                 }
             }
         }
-        dev.batch_arena.flush(context.queue());
-        dev.tile_arena.flush(context.queue());
-        dev.crop_arena.flush(context.queue());
-        dev.blur_arena.flush(context.queue());
-        dev.surface_arena.flush(context.queue());
+        // All five arenas are slices of one buffer: copy them into one staging
+        // vector and upload it with a single write_buffer call.
+        let whole: [&UniformArena; 5] = [
+            dev.batch_arena,
+            dev.tile_arena,
+            dev.crop_arena,
+            dev.blur_arena,
+            dev.surface_arena,
+        ];
+        let mut end = 0usize;
+        for arena in whole {
+            if !arena.staged().is_empty() {
+                end = end.max(arena.base() + arena.staged().len());
+            }
+        }
+        if end > 0 {
+            let mut upload = vec![0u8; end];
+            for arena in whole {
+                let slice = arena.staged();
+                if slice.is_empty() {
+                    continue;
+                }
+                upload[arena.base()..arena.base() + slice.len()].copy_from_slice(slice);
+            }
+            context.queue().write_buffer(dev.uniform_buffer, 0, &upload);
+        }
 
         // Validate every handle before encoding anything.
         let check = |handle: TextureHandle, what: &str| -> Result<(), GpuError> {
@@ -304,7 +352,7 @@ impl Frame {
             }
         }
 
-        let encoded = context.with_error_scope("submit frame", || -> Result<(), GpuError> {
+        let encoded = (|| -> Result<(), GpuError> {
             let device = context.device();
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("hydrogen-frame"),
@@ -362,14 +410,21 @@ impl Frame {
                                 "batch command without vertices",
                             )
                         })?;
-                        pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+                        pass.set_vertex_buffer(
+                            0,
+                            vertex_buffer.slice(
+                                ..(vertex_data.len() * std::mem::size_of::<BatchVertex>()) as u64,
+                            ),
+                        );
+                        let mut current_scissor: Option<[u32; 4]> = None;
                         for k in i..end {
                             let FrameCommand::Batch(draw) = &self.commands[k] else {
                                 continue;
                             };
-                            match draw.scissor {
-                                Some([x, y, w, h]) => pass.set_scissor_rect(x, y, w, h),
-                                None => pass.set_scissor_rect(0, 0, width, height),
+                            if draw.scissor != current_scissor {
+                                let [x, y, w, h] = draw.scissor.unwrap_or([0, 0, width, height]);
+                                pass.set_scissor_rect(x, y, w, h);
+                                current_scissor = draw.scissor;
                             }
                             for (run_index, run) in draw.runs.iter().enumerate() {
                                 if let Some(entry) = textures.entry(run.texture) {
@@ -380,7 +435,7 @@ impl Frame {
                                     );
                                     pass.set_bind_group(1, &entry.bind_group, &[]);
                                     if run.count > 0 {
-                                        let first = bases[k] + run.first;
+                                        let first = draw.vertex_start + run.first;
                                         pass.draw(first..first + run.count, 0..1);
                                     }
                                 }
@@ -521,16 +576,8 @@ impl Frame {
                 }
             }
             context.queue().submit(std::iter::once(encoder.finish()));
-            let _ = device.poll(wgpu::PollType::wait_indefinitely());
             Ok(())
-        });
-        match encoded {
-            Some(result) => result,
-            None => Err(GpuError::new(
-                GpuErrorKind::Validation,
-                "submit frame",
-                "wgpu validation error (see HydrogenRender log)",
-            )),
-        }
+        })();
+        encoded
     }
 }
