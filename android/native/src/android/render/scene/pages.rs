@@ -144,7 +144,7 @@ impl Scene {
                 width: bounds.w as i32,
                 height: bounds.h as i32,
             },
-            density: l.density,
+            unit: l.unit,
             radius: l.px(panel::RADIUS),
             focus_x: if quick { self.quick.light_x.value } else { 0.0 },
             focus_y: if quick { self.quick.light_y.value } else { 0.0 },

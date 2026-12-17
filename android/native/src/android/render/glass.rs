@@ -19,7 +19,7 @@ pub struct GlassParams {
     pub previous: Option<WallpaperSample>,
     pub size: Point,
     pub buffer: Size,
-    pub density: f32,
+    pub unit: f32,
     pub radius: f32,
     pub focus_x: f32,
     pub focus_alpha: f32,
@@ -102,7 +102,7 @@ impl Glass {
 
     fn crop(&mut self, wallpaper: u32, p: GlassParams) -> bool {
         // Keep the Gaussian's three-sigma radius within the 12-tap half kernel.
-        let radius = spec::BLUR_RADIUS_DP * p.density;
+        let radius = spec::BLUR_RADIUS_DP * p.unit;
         let sigma = radius * 0.57735 + 0.5;
         let approximate = p.blur_mode == BlurMode::Approximate;
         let reduction = if approximate {
@@ -196,7 +196,7 @@ impl Glass {
                 || p.previous != last.previous
                 || p.size != last.size
                 || p.buffer != last.buffer
-                || p.density != last.density
+                || p.unit != last.unit
                 || (p.blur_mode == BlurMode::Approximate)
                     != (last.blur_mode == BlurMode::Approximate)
         });
@@ -214,11 +214,11 @@ impl Glass {
             } else {
                 p.size.y * spec::FOCUS_Y
             };
-            let refraction = spec::LENS_HEIGHT_DP * p.density;
+            let refraction = spec::LENS_HEIGHT_DP * p.unit;
             let height = refraction.min(p.size.y * spec::LENS_HEIGHT_LIMIT);
             let lens = p.blur_mode == BlurMode::Advanced && height > 0.0;
             let amount = if lens {
-                spec::LENS_AMOUNT_DP * p.density * (height / refraction)
+                spec::LENS_AMOUNT_DP * p.unit * (height / refraction)
             } else {
                 0.0
             };

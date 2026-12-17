@@ -414,12 +414,12 @@ impl Grid {
                     (now - self.entrance_start - i64::from(i) * motion::GRID_STAGGER_MS) as f32;
                 alpha = fast_out_slow_in(elapsed / motion::GRID_FADE_MS);
                 r.y += motion::GRID_RISE_DP
-                    * l.density
+                    * l.unit
                     * (1.0 - fast_out_slow_in(elapsed / motion::GRID_RISE_MS as f32));
             }
-            r.y += item.push_y.value;
+            r.y += item.push_y.value * l.unit;
             let start = b.mark();
-            if !painter.draw(b, text, &mut item.tile, r, l.density, l.unit) {
+            if !painter.draw(b, text, &mut item.tile, r, l.unit) {
                 return false;
             }
             let selected = i == self.index;

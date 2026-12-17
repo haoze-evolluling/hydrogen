@@ -95,7 +95,7 @@ impl Scene {
                 width: p.w as i32,
                 height: p.h as i32,
             },
-            density: l.density,
+            unit: l.unit,
             radius: radius(l),
             focus_x: (spec::FOCUS_START + spec::FOCUS_STRIDE * self.focus_position.value) * l.unit,
             focus_alpha: self.focus_light.value,
@@ -319,14 +319,10 @@ impl Scene {
                     .then_some(self.label_index as usize),
             )
         {
-            if !self.tile_painter.draw(
-                b,
-                text,
-                &mut self.tiles[i],
-                l.tile(i as i32),
-                l.density,
-                l.unit,
-            ) {
+            if !self
+                .tile_painter
+                .draw(b, text, &mut self.tiles[i], l.tile(i as i32), l.unit)
+            {
                 return false;
             }
         }

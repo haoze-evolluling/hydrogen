@@ -4,7 +4,7 @@
 struct TileUniform {
     size: vec2<f32>,
     motion: vec2<f32>,
-    density: f32,
+    unit: f32,
     kind: i32,
     has_back: u32,
     has_fore: u32,
@@ -59,7 +59,7 @@ fn fs(input: VertexOut) -> @location(0) vec4<f32> {
         base = vec4<f32>(mix(base.rgb, glow_color, glow), base.a);
         if (uni.has_fore != 0u) {
             let glyph_pos = pos - uni.size * 0.5
-                + vec2<f32>(0.0, TILE_GLYPH_SHIFT_DP * uni.density * lift);
+                + vec2<f32>(0.0, TILE_GLYPH_SHIFT_DP * uni.unit * lift);
             let glyph_scale = uni.size.x * GLYPH_SIZE_RATIO * (1.0 + TILE_GLYPH_ZOOM * lift);
             let p = glyph_pos / glyph_scale + vec2<f32>(0.5);
             if (all(p >= vec2<f32>(0.0)) && all(p <= vec2<f32>(1.0))) {

@@ -35,7 +35,7 @@ impl Scene {
                     width: r.w as i32,
                     height: r.h as i32,
                 },
-                density: l.density,
+                unit: l.unit,
                 radius: r.h / 2.0,
                 focus_x: 0.0,
                 focus_y: 0.0,

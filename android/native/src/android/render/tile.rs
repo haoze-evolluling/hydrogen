@@ -11,7 +11,7 @@ use crate::android::theme::{
     layout::{CONTINUOUS_CORNER, TILE_RADIUS_RATIO},
     motion, typography,
 };
-use crate::geometry::{Point, Rect, Size, smooth_rect};
+use crate::geometry::{Edge, Point, Rect, Size, smooth_rect};
 use std::f32::consts::SQRT_2;
 
 unsafe extern "C" {
@@ -123,11 +123,30 @@ impl Tile {
     }
 }
 
+/// Paints the band `band` relative to the outline along its normals (negative
+/// offsets point inward). Both edges get a 1-pixel feather split evenly across
+/// the nominal boundary so the 50% coverage line stays where the band ends.
+fn stroke(
+    batch: &mut Batch,
+    outline: &[Edge],
+    band: [f32; 2],
+    pixel: f32,
+    paint: &dyn Fn(Point) -> Color,
+) {
+    let aa = (band[1] - band[0]).min(pixel);
+    let (inner, outer) = (band[0] - 0.5 * aa, band[1] + 0.5 * aa);
+    let (start, end) = (band[0] + 0.5 * aa, band[1] - 0.5 * aa);
+    let origin = Point::default();
+    batch.band(outline, origin, [inner, start], paint, [0.0, 1.0]);
+    batch.band(outline, origin, [start, end], paint, [1.0; 2]);
+    batch.band(outline, origin, [end, outer], paint, [1.0, 0.0]);
+}
+
 #[derive(Default)]
 pub struct TilePainter {
     shadow: u32,
     shadow_size: Size,
-    shadow_density: f32,
+    shadow_unit: f32,
     shadow_pad: i32,
 }
 
@@ -141,7 +160,7 @@ impl TilePainter {
         text: &mut TextPainter<'_, '_>,
         tile: &mut Tile,
         size: Size,
-        density: f32,
+        unit: f32,
     ) -> bool {
         if tile.baked_size == size
             && tile.baked_lift == tile.lift.value
@@ -195,7 +214,7 @@ impl TilePainter {
         let uniform = TileUniform {
             size: [w, h],
             motion: [tile.lift.value, tile.lean.value],
-            density,
+            unit,
             kind: tile.kind as i32,
             has_back,
             has_fore,
@@ -221,13 +240,13 @@ impl TilePainter {
         true
     }
 
-    fn bake_shadow(&mut self, size: Size, density: f32) {
-        if size == self.shadow_size && density == self.shadow_density {
+    fn bake_shadow(&mut self, size: Size, unit: f32) {
+        if size == self.shadow_size && unit == self.shadow_unit {
             return;
         }
         self.shadow_size = size;
-        self.shadow_density = density;
-        let blur = spec::SHADOW_BLUR_DP * density;
+        self.shadow_unit = unit;
+        let blur = spec::SHADOW_BLUR_DP * unit;
         let sigma = 0.57735 * blur + 0.5;
         let pad = (blur * 1.5).ceil() as i32;
         self.shadow_pad = pad;
@@ -305,14 +324,13 @@ impl TilePainter {
         text: &mut TextPainter<'_, '_>,
         tile: &mut Tile,
         rect: Rect,
-        density: f32,
         unit: f32,
     ) -> bool {
         let size = Size {
             width: rect.w as i32,
             height: rect.h as i32,
         };
-        if !self.bake_face(text, tile, size, density) {
+        if !self.bake_face(text, tile, size, unit) {
             return false;
         }
         let start = batch.mark();
@@ -321,12 +339,12 @@ impl TilePainter {
             tile.ring.value.clamp(0.0, 1.0),
         );
         if lift > 0.02 {
-            self.bake_shadow(size, density);
+            self.bake_shadow(size, unit);
             let p = self.shadow_pad as f32;
             batch.rect(
                 Rect::new(
                     rect.x - p,
-                    rect.y - p + spec::SHADOW_OFFSET_DP * density * lift,
+                    rect.y - p + spec::SHADOW_OFFSET_DP * unit * lift,
                     rect.w + 2.0 * p,
                     rect.h + 2.0 * p,
                 ),
@@ -341,24 +359,23 @@ impl TilePainter {
             0.0
         };
         let outline = smooth_rect(rect, corner, smoothing);
-        let origin = Point::default();
         batch.shape(rect, &outline, Color::texture(1.0), tile.face);
         if tile.back != 0 {
-            batch.band(
+            stroke(
+                batch,
                 &outline,
-                origin,
-                [-spec::RESTING_EDGE_WIDTH_DP * density, 0.0],
-                |_| Color::rgb(color::WHITE, spec::RESTING_EDGE_ALPHA),
-                [1.0 - lift; 2],
+                [-spec::RESTING_EDGE_WIDTH_DP * unit, 0.0],
+                1.0,
+                &|_| Color::rgb(color::WHITE, spec::RESTING_EDGE_ALPHA * (1.0 - lift)),
             );
         }
         if lift > 0.01 {
-            batch.band(
+            stroke(
+                batch,
                 &outline,
-                origin,
-                [-spec::LIFTED_EDGE_WIDTH_DP * density, 0.0],
-                |_| Color::rgb(color::BLACK, spec::LIFTED_EDGE_ALPHA * lift),
-                [1.0; 2],
+                [-spec::LIFTED_EDGE_WIDTH_DP * unit, 0.0],
+                1.0,
+                &|_| Color::rgb(color::BLACK, spec::LIFTED_EDGE_ALPHA * lift),
             );
         }
         if ring > 0.02 {
@@ -368,40 +385,31 @@ impl TilePainter {
             let width = spec::RING_WIDTH_DP * unit;
             let gap = spec::RING_GAP_DP * unit * (1.0 - spec::RING_GAP_EASE * (1.0 - ring));
             let pixel = 1.0 / tile.scale.value.max(0.5);
-            let stroke =
-                |batch: &mut Batch, inside: f32, span: f32, paint: &dyn Fn(Point) -> Color| {
-                    let mid = inside + 0.5 * span;
-                    let path = smooth_rect(
-                        Rect::new(
-                            rect.x - mid,
-                            rect.y - mid,
-                            rect.w + 2.0 * mid,
-                            rect.h + 2.0 * mid,
-                        ),
-                        corner + mid,
-                        CONTINUOUS_CORNER,
-                    );
-                    let aa = span.min(pixel);
-                    let (a, b) = (0.5 * (span + aa), 0.5 * (span - aa));
-                    let origin = Point::default();
-                    batch.band(&path, origin, [-a, -b], paint, [0.0, ring]);
-                    batch.band(&path, origin, [-b, b], paint, [ring; 2]);
-                    batch.band(&path, origin, [b, a], paint, [ring, 0.0]);
-                };
+            let mid = gap + 0.5 * width;
+            let path = smooth_rect(
+                Rect::new(
+                    rect.x - mid,
+                    rect.y - mid,
+                    rect.w + 2.0 * mid,
+                    rect.h + 2.0 * mid,
+                ),
+                corner + mid,
+                CONTINUOUS_CORNER,
+            );
             let highlights = alpha_stops(color::WHITE, spec::RING_HIGHLIGHTS, 1.0);
-            stroke(batch, gap, width, &|p| {
+            stroke(batch, &path, [-0.5 * width, 0.5 * width], pixel, &|p| {
                 let t = ((p.x - rect.x) * rect.w + (p.y - rect.y) * rect.h)
                     / (rect.w * rect.w + rect.h * rect.h);
-                sample(&highlights, t)
+                sample(&highlights, t).coverage(ring)
             });
         }
         batch.transform(
             start,
             Point::new(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0),
             Point::new(tile.scale.value, tile.scale.value),
-            Point::new(tile.push.value, 0.0),
+            Point::new(tile.push.value * unit, 0.0),
             tile.lean.value,
-            motion::TILE_PERSPECTIVE_DISTANCE * density,
+            motion::TILE_PERSPECTIVE_DISTANCE * unit,
         );
         true
     }

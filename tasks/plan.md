@@ -26,15 +26,15 @@
 
 ### Phase 1: 渲染基础参数统一
 
-- [ ] Task 1: 玻璃模糊与透镜参数改用设计单位
-- [ ] Task 2: 磁贴阴影、边缘与透视改用设计单位并补全边缘抗锯齿
-- [ ] Task 3: 网格入场与轻推位移改用设计单位
+- [x] Task 1: 玻璃模糊与透镜参数改用设计单位
+- [x] Task 2: 磁贴阴影、边缘与透视改用设计单位并补全边缘抗锯齿
+- [x] Task 3: 网格入场与轻推位移改用设计单位
 
 ### Checkpoint: Phase 1
 
-- [ ] `cargo fmt --check`、`cargo test`、`cargo clippy --all-targets` 通过
-- [ ] Android 目标 clippy 仅剩既有 4 条告警
-- [ ] x86_64 Debug APK 构建并安装到模拟器，首页/应用库/快速设置/选项面板截图核对无明显回归
+- [x] `cargo fmt --check`、`cargo test`、`cargo clippy --all-targets` 通过
+- [x] Android 目标 clippy 仅剩既有 4 条告警
+- [x] x86_64 Debug APK 构建并安装到模拟器，首页/应用库/快速设置/选项面板截图核对无明显回归
 
 ### Phase 2: 描边抗锯齿与阴影/高光统一
 

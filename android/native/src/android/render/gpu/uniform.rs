@@ -43,7 +43,7 @@ const _: () = {
 pub struct TileUniform {
     pub size: [f32; 2],
     pub motion: [f32; 2],
-    pub density: f32,
+    pub unit: f32,
     pub kind: i32,
     pub has_back: u32,
     pub has_fore: u32,
@@ -55,7 +55,7 @@ const _: () = {
     assert!(std::mem::size_of::<TileUniform>() == 64);
     assert!(std::mem::offset_of!(TileUniform, size) == 0);
     assert!(std::mem::offset_of!(TileUniform, motion) == 8);
-    assert!(std::mem::offset_of!(TileUniform, density) == 16);
+    assert!(std::mem::offset_of!(TileUniform, unit) == 16);
     assert!(std::mem::offset_of!(TileUniform, kind) == 20);
     assert!(std::mem::offset_of!(TileUniform, has_back) == 24);
     assert!(std::mem::offset_of!(TileUniform, has_fore) == 28);
