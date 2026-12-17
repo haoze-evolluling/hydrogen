@@ -280,13 +280,13 @@
 **Description:** Dock 上限 8 在 `desktop.rs:7`（`MAX_DOCK_SLOTS`）、`panels/editor.rs:33`（字面量 `count < 8`）与 `DockSlot.kt:10`（`MAX = 8`）三处各写一份。Rust 编辑器改用 `crate::desktop::MAX_DOCK_SLOTS`；Kotlin 侧保留 `DockSlot.MAX` 并在注释中标注与 Rust 常量对应（跨语言常量不新增 JNI 接口）。
 
 **Acceptance criteria:**
-- [ ] `panels/editor.rs` 不再出现字面量 `8`，改用 `desktop::MAX_DOCK_SLOTS`
-- [ ] 其余行为不变；`DockSlot.kt` 注释说明与 `desktop.rs::MAX_DOCK_SLOTS` 一致
+- [x] `panels/editor.rs` 不再出现字面量 `8`，改用 `desktop::MAX_DOCK_SLOTS`
+- [x] 其余行为不变；`DockSlot.kt` 注释说明与 `desktop.rs::MAX_DOCK_SLOTS` 一致
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: Dock 已有 8 项时编辑菜单“添加应用”仍禁用
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: Dock 已有 8 项时编辑菜单“添加应用”仍禁用
 
 **Dependencies:** None
 

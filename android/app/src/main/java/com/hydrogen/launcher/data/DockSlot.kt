@@ -7,6 +7,7 @@ sealed interface DockSlot {
     data class AppEntry(val packageName: String) : DockSlot
 
     companion object {
+        /** Must match Rust `desktop.rs::MAX_DOCK_SLOTS`. */
         internal const val MAX = 8
     }
 }

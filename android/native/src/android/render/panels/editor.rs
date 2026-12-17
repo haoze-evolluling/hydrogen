@@ -30,7 +30,7 @@ impl DockEditor {
         self.title = format!("Dock · {label}");
         self.enabled = [
             !locked,
-            count < 8,
+            count < crate::desktop::MAX_DOCK_SLOTS as i32,
             self.slot > 0,
             self.slot < count - 1,
             !locked && count > 1,
