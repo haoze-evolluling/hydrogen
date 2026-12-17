@@ -1,7 +1,9 @@
 package com.hydrogen.launcher.data.updater
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -18,7 +20,24 @@ internal object UpdateClient {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val PROGRESS_STEP_BYTES = 256L * 1024L
+    private const val BODY_LIMIT_BYTES = 512 * 1024
     private const val USER_AGENT = "Hydrogen-Launcher"
+
+    /**
+     * Reads a response body in chunks and gives up past [BODY_LIMIT_BYTES], so a misbehaving server
+     * cannot stream an unbounded body into memory.
+     */
+    private fun readBounded(input: InputStream, limit: Int = BODY_LIMIT_BYTES): String? {
+        val body = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (body.size() + read > limit) return null
+            body.write(buffer, 0, read)
+        }
+        return body.toString(Charsets.UTF_8.name())
+    }
 
     fun fetchLatest(currentVersion: String): ReleaseLookup {
         val connection = try {
@@ -35,15 +54,18 @@ internal object UpdateClient {
             val code = connection.responseCode
             when {
                 code == HttpURLConnection.HTTP_OK -> {
-                    val payload = connection.inputStream.bufferedReader().use { it.readText() }
-                    ReleaseDocument.parseLatestRelease(payload, currentVersion)
+                    val payload = connection.inputStream.use { readBounded(it) }
+                    if (payload == null) {
+                        ReleaseLookup.Failed("GitHub 响应过大")
+                    } else {
+                        ReleaseDocument.parseLatestRelease(payload, currentVersion)
+                    }
                 }
                 code == HttpURLConnection.HTTP_NOT_FOUND ->
                     ReleaseLookup.Failed("GitHub 上暂无发布版本")
                 code == HttpURLConnection.HTTP_FORBIDDEN -> {
                     val body = connection.errorStream
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
+                        ?.use { readBounded(it) }
                         .orEmpty()
                     ReleaseLookup.Failed(
                         if (body.contains("rate limit", ignoreCase = true)) {

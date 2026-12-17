@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.hydrogen.launcher.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,24 +84,34 @@ internal object AppUpdateManager {
         checking = true
         updateState.value = UpdateState(stage = UpdateStage.Checking)
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                UpdateClient.fetchLatest(BuildConfig.VERSION_NAME)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    UpdateClient.fetchLatest(BuildConfig.VERSION_NAME)
+                }
+                updateState.value = when (result) {
+                    is ReleaseLookup.Available ->
+                        UpdateState(stage = UpdateStage.Available, info = result.info)
+                    ReleaseLookup.UpToDate ->
+                        UpdateState(stage = UpdateStage.UpToDate)
+                    is ReleaseLookup.Failed ->
+                        UpdateState(stage = UpdateStage.Failed, message = result.message)
+                }
+                // Only a completed lookup resets the timer; a network failure may retry on next start.
+                if (result !is ReleaseLookup.Failed) {
+                    preferences()?.edit()
+                        ?.putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+                        ?.apply()
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                updateState.value = UpdateState(
+                    stage = UpdateStage.Failed,
+                    message = "检查更新失败：${error.message ?: error.javaClass.simpleName}",
+                )
+            } finally {
+                checking = false
             }
-            updateState.value = when (result) {
-                is ReleaseLookup.Available ->
-                    UpdateState(stage = UpdateStage.Available, info = result.info)
-                ReleaseLookup.UpToDate ->
-                    UpdateState(stage = UpdateStage.UpToDate)
-                is ReleaseLookup.Failed ->
-                    UpdateState(stage = UpdateStage.Failed, message = result.message)
-            }
-            // Only a completed lookup resets the timer; a network failure may retry on next start.
-            if (result !is ReleaseLookup.Failed) {
-                preferences()?.edit()
-                    ?.putLong(KEY_LAST_CHECK, System.currentTimeMillis())
-                    ?.apply()
-            }
-            checking = false
         }
     }
 
