@@ -1,5 +1,5 @@
 mod bitmap;
-mod data;
+pub(crate) mod data;
 mod desktop;
 mod render;
 mod theme;

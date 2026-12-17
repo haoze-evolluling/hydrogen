@@ -3,12 +3,12 @@ use super::{
     gpu,
     grid::{GridItem, upload_cover},
     panels::{OptionRow, SettingsData},
-    tile::{Tile, TileKind},
+    tile::{Attached, Tile, TileKind},
     with_scene,
 };
 use crate::geometry::Rect;
 use jni::JNIEnv;
-use jni::objects::{GlobalRef, JBooleanArray, JFloatArray, JObject, JObjectArray, JString};
+use jni::objects::{JBooleanArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jfloat, jint};
 
 fn read_tile(env: &mut JNIEnv<'_>, entry: &JObject<'_>) -> Result<Tile> {
@@ -19,42 +19,21 @@ fn read_tile(env: &mut JNIEnv<'_>, entry: &JObject<'_>) -> Result<Tile> {
     };
     let label = text_field(env, entry, "label")?;
     let initials = text_field(env, entry, "initials")?;
-    let at = JFloatArray::from(env.get_field(entry, "at", "[F")?.l()?);
-    let mut rect = [0.0; 4];
-    env.get_float_array_region(&at, 0, &mut rect)?;
-    let [x, y, w, h] = rect;
-    Ok(Tile::new(
-        kind,
-        label,
-        initials,
-        0,
-        0,
-        Rect::new(x, y, w, h),
-    ))
-}
-
-fn bitmap<'local>(
-    env: &mut JNIEnv<'local>,
-    entry: &JObject<'_>,
-    name: &str,
-) -> Result<JObject<'local>> {
-    Ok(env
-        .get_field(entry, name, "Landroid/graphics/Bitmap;")?
-        .l()?)
+    Ok(Tile::new(kind, label, initials, 0, 0, Rect::default()))
 }
 
 fn dock_tile(env: &mut JNIEnv<'_>, entry: &JObject<'_>) -> Result<Option<Tile>> {
     let mut tile = read_tile(env, entry)?;
     let cover = text_field(env, entry, "coverPath")?;
-    let back = bitmap(env, entry, "back")?;
-    let fore = bitmap(env, entry, "fore")?;
     tile.back = upload_cover(env, &cover)?;
     if tile.back == 0 {
-        tile.back = gpu::upload_bitmap(env, &back);
-        tile.fore = gpu::upload_bitmap(env, &fore);
-        if (!back.is_null() && tile.back == 0) || (!fore.is_null() && tile.fore == 0) {
-            tile.release();
-            return Ok(None);
+        let art = text_field(env, entry, "tilePath")?;
+        match tile.attach_art(env, &art) {
+            Attached::Yes | Attached::Missing => {}
+            Attached::Retry => {
+                tile.release();
+                return Ok(None);
+            }
         }
     }
     Ok(Some(tile))
@@ -89,14 +68,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_dock(
     })
 }
 
-fn bitmap_ref(env: &mut JNIEnv<'_>, entry: &JObject<'_>, name: &str) -> Result<Option<GlobalRef>> {
-    let bitmap = bitmap(env, entry, name)?;
-    if bitmap.is_null() {
-        return Ok(None);
-    }
-    Ok(Some(env.new_global_ref(bitmap)?))
-}
-
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_grid(
     mut env: JNIEnv<'_>,
@@ -115,8 +86,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_grid(
                     read_tile(env, &entry)?,
                     text_field(env, &entry, "key")?,
                     text_field(env, &entry, "coverPath")?,
-                    bitmap_ref(env, &entry, "back")?,
-                    bitmap_ref(env, &entry, "fore")?,
+                    text_field(env, &entry, "tilePath")?,
                 ))
             })?);
         }

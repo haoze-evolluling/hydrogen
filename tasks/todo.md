@@ -178,14 +178,14 @@
 **Description:** `NativeData.load`（`repository.rs:169-206`）为每个已安装应用返回带 `Bitmap` 的 `TileArt`，Kotlin 的 `LauncherApps.items` 常驻全部位图（`AppRepository.kt:11-17`、`NativeBridge.kt:39-42`）。改为 `TileArt` 只携带磁贴缓存路径（`TileArt.kt`）；`NativeData.load` 仍生成并落盘全部磁贴，但返回路径（`repository.rs` 不再调用 `Tile::java` 构造位图）；`NativeTile` 暴露 `tilePath` 并移除 `back/fore/at` 字段（`NativeBridge.kt`）；`NativeBridge_grid`/`dock`（`artwork.rs:63-125`）只读取路径；`GridItem`（`grid.rs:40-109`）不再长期持有位图 `GlobalRef`，在 `upload` 时通过 `cache::lookup`（`cache.rs:108-124`，64 项内存 LRU）从内存或磁盘 `.tile` 解码并上传纹理，滚出驻留区释放；`foreAt` 来自缓存中的 placement。`LibraryScrollTest` 的夹具改为写入 PNG 缓存文件。按方案 A 实施（已确认）。
 
 **Acceptance criteria:**
-- [ ] 加载完成后 Java 堆不持有全部应用位图：常驻位图引用只来自 64 项内存 LRU 与正在上传的可见项，不随已安装应用总数线性增长
-- [ ] Dock、应用库、选择器网格显示与自定义封面优先级不变（自定义封面仍优先）；首次进入应用库与滚动后的磁贴正常显示，无空白
-- [ ] 滚出驻留区的项不保留位图引用，滚回时从 LRU 或磁盘缓存重新解码；`LibraryScrollTest`、`NativeDataTest`、`NativeRendererTest` 通过
+- [x] 加载完成后 Java 堆不持有全部应用位图：常驻位图引用只来自 64 项内存 LRU 与正在上传的可见项，不随已安装应用总数线性增长
+- [x] Dock、应用库、选择器网格显示与自定义封面优先级不变（自定义封面仍优先）；首次进入应用库与滚动后的磁贴正常显示，无空白
+- [x] 滚出驻留区的项不保留位图引用，滚回时从 LRU 或磁盘缓存重新解码；`LibraryScrollTest`、`NativeDataTest`、`NativeRendererTest` 通过
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器准备 100+ 应用，`adb shell dumpsys meminfo com.hydrogen.launcher` 对比应用库加载前后 Java 堆（不再增加几十 MB），滚动到末尾再返回顶部磁贴均正常
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器准备 100+ 应用，`adb shell dumpsys meminfo com.hydrogen.launcher` 对比应用库加载前后 Java 堆（不再增加几十 MB），滚动到末尾再返回顶部磁贴均正常
 
 **Dependencies:** None（在 Phase 1 稳定性修复之后执行）
 

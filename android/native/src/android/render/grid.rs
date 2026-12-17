@@ -5,7 +5,7 @@ use super::{
     gpu,
     home::{DOWN, LEFT, Millis, RIGHT, UP},
     text::TextPainter,
-    tile::{Tile, TilePainter},
+    tile::{Attached, Tile, TilePainter},
 };
 use crate::android::theme::{
     color,
@@ -14,7 +14,6 @@ use crate::android::theme::{
 };
 use crate::geometry::Rect;
 use jni::JNIEnv;
-use jni::objects::GlobalRef;
 use std::ops::Range;
 
 pub use spec::COLUMNS;
@@ -41,31 +40,26 @@ pub struct GridItem {
     pub tile: Tile,
     pub key: String,
     pub cover: String,
-    pub back: Option<GlobalRef>,
-    pub fore: Option<GlobalRef>,
+    /// Path of the cached tile artwork; decoded only while the item is resident.
+    pub art: String,
     custom_cover: bool,
     cover_tried: bool,
+    art_tried: bool,
     label_drop: Spring,
     label_alpha: Spring,
     push_y: Spring,
 }
 
 impl GridItem {
-    pub fn new(
-        tile: Tile,
-        key: String,
-        cover: String,
-        back: Option<GlobalRef>,
-        fore: Option<GlobalRef>,
-    ) -> Self {
+    pub fn new(tile: Tile, key: String, cover: String, art: String) -> Self {
         Self {
             tile,
             key,
             cover,
-            back,
-            fore,
+            art,
             custom_cover: false,
             cover_tried: false,
+            art_tried: false,
             label_drop: Spring::default(),
             label_alpha: Spring::at(color::GRID_LABEL_IDLE),
             push_y: Spring::default(),
@@ -82,6 +76,7 @@ impl GridItem {
     fn forget_textures(&mut self) {
         self.tile.forget_context();
         self.cover_tried = false;
+        self.art_tried = false;
         self.custom_cover = false;
     }
 
@@ -94,17 +89,20 @@ impl GridItem {
         if self.custom_cover {
             return true;
         }
-        let load_bitmap = |texture: &mut u32, bitmap: Option<&GlobalRef>| {
-            let Some(bitmap) = bitmap.map(GlobalRef::as_obj) else {
-                return true;
-            };
-            if *texture == 0 {
-                *texture = gpu::upload_bitmap(env, bitmap);
+        if self.art_tried {
+            return true;
+        }
+        match self.tile.attach_art(env, &self.art) {
+            Attached::Yes => self.art_tried = true,
+            Attached::Missing => {
+                self.art_tried = true;
+                // A missing cache file leaves the letter plate visible.
+                self.tile.back = 0;
+                self.tile.fore = 0;
             }
-            *texture != 0
-        };
-        load_bitmap(&mut self.tile.back, self.back.as_ref())
-            && load_bitmap(&mut self.tile.fore, self.fore.as_ref())
+            Attached::Retry => return false,
+        }
+        true
     }
 }
 

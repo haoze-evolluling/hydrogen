@@ -5,33 +5,16 @@ use crate::geometry::{PathSegment, Point, trace_smooth_rect};
 use crate::pixels::Bounds;
 use jni::JNIEnv;
 use jni::objects::{GlobalRef, JByteArray, JClass, JIntArray, JObject, JObjectArray, JValue};
+use std::sync::Mutex;
 
 const CLASS: &str = "com/hydrogen/launcher/data/AndroidTileCanvas";
+
+static CLASS_REF: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
 pub struct Tile {
     pub back: GlobalRef,
     pub fore: Option<GlobalRef>,
     pub placement: [f32; 4],
-}
-
-impl Tile {
-    pub fn java<'local>(&self, env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
-        let null = JObject::null();
-        let fore = self.fore.as_ref().map_or(&null, GlobalRef::as_obj);
-        let [l, t, r, b] = self.placement;
-        Ok(env.new_object(
-            "com/hydrogen/launcher/data/TileArt",
-            "(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;FFFF)V",
-            &[
-                self.back.as_obj().into(),
-                fore.into(),
-                l.into(),
-                t.into(),
-                r.into(),
-                b.into(),
-            ],
-        )?)
-    }
 }
 
 pub struct Canvas<'env, 'local> {
@@ -45,8 +28,14 @@ impl<'env, 'local> Canvas<'env, 'local> {
     }
 
     pub fn binding(env: &mut JNIEnv<'_>) -> Result<GlobalRef> {
+        let mut cached = CLASS_REF.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(class) = cached.as_ref() {
+            return Ok(class.clone());
+        }
         let class = env.find_class(CLASS)?;
-        Ok(env.new_global_ref(class)?)
+        let class = env.new_global_ref(class)?;
+        *cached = Some(class.clone());
+        Ok(class)
     }
 
     pub fn clear_exception(&self) {

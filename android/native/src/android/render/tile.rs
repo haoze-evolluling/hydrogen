@@ -5,6 +5,7 @@ use super::{
     icons::Icon,
     text::TextPainter,
 };
+use crate::android::data::cache;
 use crate::android::theme::{
     color,
     effects::tile as spec,
@@ -12,7 +13,9 @@ use crate::android::theme::{
     motion, typography,
 };
 use crate::geometry::{Point, Rect, Size, smooth_rect};
+use jni::JNIEnv;
 use std::f32::consts::SQRT_2;
+use std::path::Path;
 
 unsafe extern "C" {
     fn erff(x: f32) -> f32;
@@ -24,6 +27,17 @@ pub enum TileKind {
     Settings,
     #[default]
     App,
+}
+
+/// Outcome of loading a tile's cached artwork on demand.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Attached {
+    /// The artwork textures are uploaded.
+    Yes,
+    /// No cached artwork is available; the tile keeps its letter plate.
+    Missing,
+    /// The upload failed; the caller retries on the next frame.
+    Retry,
 }
 
 pub struct Tile {
@@ -112,6 +126,34 @@ impl Tile {
         self.face = 0;
         self.baked_size = Size::default();
         self.baked_lift = -1.0;
+    }
+
+    /// Decode the cached artwork at `path` and upload its textures. The
+    /// bitmaps stay owned by the shared 64-entry memory LRU, so a tile never
+    /// keeps Java heap alive on its own.
+    pub fn attach_art(&mut self, env: &mut JNIEnv<'_>, path: &str) -> Attached {
+        if path.is_empty() {
+            return Attached::Missing;
+        }
+        let Some(art) = cache::load(env, Path::new(path)) else {
+            return Attached::Missing;
+        };
+        let back = gpu::upload_bitmap(env, art.back.as_obj());
+        let fore = art
+            .fore
+            .as_ref()
+            .map_or(0, |fore| gpu::upload_bitmap(env, fore.as_obj()));
+        if back == 0 || (art.fore.is_some() && fore == 0) {
+            gpu::delete_textures(&[back, fore]);
+            return Attached::Retry;
+        }
+        let [l, t, r, b] = art.placement;
+        self.back = back;
+        self.fore = fore;
+        self.fore_at = Rect::new(l, t, r - l, b - t);
+        self.baked_size = Size::default();
+        self.baked_lift = -1.0;
+        Attached::Yes
     }
 
     pub fn reset_animation(&mut self) {

@@ -50,7 +50,7 @@
 
 ### Phase 3: 内存与发布体积（Should fix + Nice to have）
 
-- [ ] Task 8: 应用磁贴位图按需加载
+- [x] Task 8: 应用磁贴位图按需加载
 - [ ] Task 9: 删除空实现的磁贴批次上传
 - [ ] Task 10: 清理 GPU 死代码并移除模块级 allow
 - [ ] Task 11: 将测试专用 GPU 探针与自检移出 Release

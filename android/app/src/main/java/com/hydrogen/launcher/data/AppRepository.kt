@@ -7,7 +7,7 @@ import androidx.annotation.Keep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 
-/** Published only after the art lookup has finished. An unreadable icon uses the tile's letter plate. */
+/** Published only after the tile cache is complete. Missing artwork uses the tile's letter plate. */
 @Keep
 class AppItem(
     val label: String,

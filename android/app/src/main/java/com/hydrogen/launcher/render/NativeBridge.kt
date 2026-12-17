@@ -36,10 +36,7 @@ internal class NativeTile(entry: DockEntry) {
     private val app = entry as? DockEntry.AppEntry
     @JvmField val key = app?.app?.packageName.orEmpty()
     @JvmField val coverPath = app?.coverPath.orEmpty()
-    private val art = app?.app?.art
-    @JvmField val back = art?.back
-    @JvmField val fore = art?.fore
-    @JvmField val at = art?.foreAt?.let { floatArrayOf(it.left, it.top, it.width(), it.height()) } ?: FloatArray(4)
+    @JvmField val tilePath = app?.app?.art?.path.orEmpty()
 
     companion object {
         @JvmStatic fun decodeCover(path: String): Bitmap? = ArtworkStore.decodeSaved(path)

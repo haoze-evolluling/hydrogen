@@ -15,9 +15,12 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::SystemTime;
 
-const MAX_DISK_ENTRIES: usize = 200;
+// The cache is the only source of tile artwork once the catalogue is loaded,
+// so it has to hold a typical living-room install without churning.
+const MAX_DISK_ENTRIES: usize = 512;
 const MAX_DISK_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_FOREGROUND_BYTES: usize = 8 * 1024 * 1024;
+const MEMORY_ENTRIES: usize = 64;
 
 struct Lru<K, V>(VecDeque<(K, V)>);
 
@@ -27,7 +30,11 @@ impl<K: Eq, V: Clone> Lru<K, V> {
     }
 
     fn get(&mut self, key: &K) -> Option<V> {
-        let index = self.0.iter().position(|(entry, _)| entry == key)?;
+        self.search(|entry| entry == key)
+    }
+
+    fn search(&mut self, matches: impl Fn(&K) -> bool) -> Option<V> {
+        let index = self.0.iter().position(|(entry, _)| matches(entry))?;
         let (key, value) = self.0.remove(index)?;
         self.0.push_front((key, value.clone()));
         Some(value)
@@ -67,6 +74,42 @@ fn read_bitmap<'local>(
     Ok((!bitmap.is_null()).then_some(bitmap))
 }
 
+/// Parsed header of a cached `.tile` file: foreground length, placement and
+/// the fixed header size. `None` means the file cannot hold a valid tile.
+fn header(reader: &mut impl Read, len: u64) -> Result<Option<(usize, [f32; 4], usize)>> {
+    if !(5..=MAX_DISK_BYTES).contains(&len) {
+        return Ok(None);
+    }
+    let foreground_len = u32::from_be_bytes(word(reader)?) as usize;
+    let header = if foreground_len > 0 { 20 } else { 4 };
+    if foreground_len > MAX_FOREGROUND_BYTES || len as usize <= header + foreground_len {
+        return Ok(None);
+    }
+    let mut placement = [0.0; 4];
+    if foreground_len > 0 {
+        for value in &mut placement {
+            *value = f32::from_be_bytes(word(reader)?);
+        }
+        let [l, t, r, b] = placement;
+        if !(l >= 0.0 && t >= 0.0 && r <= 1.0 && b <= 1.0 && r > l && b > t) {
+            return Ok(None);
+        }
+    }
+    Ok(Some((foreground_len, placement, header)))
+}
+
+/// True when a complete tile file is already on disk, without decoding it.
+pub fn is_cached(path: &Path) -> bool {
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    let Ok(len) = file.metadata().map(|meta| meta.len()) else {
+        return false;
+    };
+    let mut reader = BufReader::new(file);
+    matches!(header(&mut reader, len), Ok(Some(_)))
+}
+
 fn read(canvas: &mut Canvas<'_, '_>, path: &Path) -> Result<Option<Tile>> {
     let file = File::open(path)?;
     let len = file.metadata()?.len();
@@ -74,29 +117,17 @@ fn read(canvas: &mut Canvas<'_, '_>, path: &Path) -> Result<Option<Tile>> {
         return Ok(None);
     }
     let mut reader = BufReader::new(file);
-    let foreground_len = u32::from_be_bytes(word(&mut reader)?) as usize;
-    let header = if foreground_len > 0 { 20 } else { 4 };
-    if foreground_len > MAX_FOREGROUND_BYTES || len as usize <= header + foreground_len {
+    let Some((foreground_len, placement, header)) = header(&mut reader, len)? else {
         return Ok(None);
-    }
-
-    let (fore, placement) = if foreground_len > 0 {
-        let mut placement = [0.0; 4];
-        for value in &mut placement {
-            *value = f32::from_be_bytes(word(&mut reader)?);
-        }
-        let [l, t, r, b] = placement;
-        if !(l >= 0.0 && t >= 0.0 && r <= 1.0 && b <= 1.0 && r > l && b > t) {
-            return Ok(None);
-        }
+    };
+    let fore = if foreground_len > 0 {
         let Some(fore) = read_bitmap(canvas, &mut reader, foreground_len)? else {
             return Ok(None);
         };
-        (fore, placement)
+        fore
     } else {
-        (JObject::null(), [0.0; 4])
+        JObject::null()
     };
-
     let background_len = len as usize - header - foreground_len;
     let Some(back) = read_bitmap(canvas, &mut reader, background_len)? else {
         return Ok(None);
@@ -105,14 +136,18 @@ fn read(canvas: &mut Canvas<'_, '_>, path: &Path) -> Result<Option<Tile>> {
     Ok(Some(canvas.tile(&back, &fore, placement)?))
 }
 
-pub fn lookup(canvas: &mut Canvas<'_, '_>, path: &PathBuf) -> Option<Arc<Tile>> {
-    if let Some(art) = MEMORY.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
+pub fn lookup(canvas: &mut Canvas<'_, '_>, path: &Path) -> Option<Arc<Tile>> {
+    if let Some(art) = MEMORY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .search(|entry| entry == path)
+    {
         return Some(art);
     }
     match read(canvas, path) {
         Ok(Some(tile)) => {
             let tile = Arc::new(tile);
-            remember(path.clone(), tile.clone());
+            remember(path.to_path_buf(), tile.clone());
             Some(tile)
         }
         Ok(None) => None,
@@ -123,11 +158,34 @@ pub fn lookup(canvas: &mut Canvas<'_, '_>, path: &PathBuf) -> Option<Arc<Tile>> 
     }
 }
 
-pub fn remember(path: PathBuf, tile: Arc<Tile>) {
+/// Decode a cached tile outside the repository loader (the render thread
+/// uploads visible tiles on demand). The returned bitmaps stay referenced by
+/// the shared memory LRU until it evicts them.
+pub fn load(env: &mut JNIEnv<'_>, path: &Path) -> Option<Arc<Tile>> {
+    let class = match Canvas::binding(env) {
+        Ok(class) => class,
+        Err(_) => {
+            let _ = env.exception_clear();
+            return None;
+        }
+    };
+    let result = env.with_local_frame(16, |env| {
+        Ok::<_, jni::errors::Error>(lookup(&mut Canvas::new(env, &class), path))
+    });
+    match result {
+        Ok(tile) => tile,
+        Err(_) => {
+            let _ = env.exception_clear();
+            None
+        }
+    }
+}
+
+fn remember(path: PathBuf, tile: Arc<Tile>) {
     MEMORY
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .put(path, tile, 64);
+        .put(path, tile, MEMORY_ENTRIES);
 }
 
 fn write(canvas: &mut Canvas<'_, '_>, path: &Path, tile: &Tile) -> Result<()> {
@@ -204,8 +262,10 @@ fn prune(directory: &Path) -> std::io::Result<()> {
 }
 
 type Writes = Vec<(PathBuf, Arc<Tile>)>;
-type Batch = (PathBuf, Writes);
+type Batch = (PathBuf, Writes, mpsc::Sender<()>);
 
+/// Write the freshly generated tiles and wait for the batch to finish: the
+/// caller only returns cache paths, so they have to be readable right after.
 pub fn persist(env: &mut JNIEnv<'_>, directory: PathBuf, writes: Writes) -> Result<()> {
     static WRITER: OnceLock<Option<mpsc::Sender<Batch>>> = OnceLock::new();
     if writes.is_empty() {
@@ -215,34 +275,46 @@ pub fn persist(env: &mut JNIEnv<'_>, directory: PathBuf, writes: Writes) -> Resu
     let graphics = Canvas::binding(env)?;
     let sender = WRITER.get_or_init(|| {
         let (sender, jobs) = mpsc::channel::<Batch>();
+        let graphics = graphics.clone();
         thread::Builder::new()
             .name("hydrogen-tile-cache".into())
             .spawn(move || {
                 let Ok(mut attached) = vm.attach_current_thread() else {
                     return;
                 };
-                for (dir, writes) in jobs {
-                    if fs::create_dir_all(&dir).is_err() {
-                        continue;
-                    }
-                    for (path, tile) in writes {
-                        let result = attached.with_local_frame(32, |env| {
-                            write(&mut Canvas::new(env, &graphics), &path, &tile)
-                        });
-                        if result.is_err() {
-                            let _ = attached.exception_clear();
-                        }
-                    }
-                    let _ = prune(&dir);
+                for (dir, writes, done) in jobs {
+                    do_persist(&mut attached, &graphics, &dir, writes);
+                    let _ = done.send(());
                 }
             })
             .ok()
             .map(|_| sender)
     });
-    if let Some(sender) = sender {
-        let _ = sender.send((directory, writes));
+    let Some(sender) = sender else {
+        do_persist(env, &graphics, &directory, writes);
+        return Ok(());
+    };
+    let (done, finished) = mpsc::channel();
+    if sender.send((directory, writes, done)).is_err() {
+        return Ok(());
     }
+    let _ = finished.recv();
     Ok(())
+}
+
+fn do_persist(env: &mut JNIEnv<'_>, graphics: &GlobalRef, directory: &Path, writes: Writes) {
+    if fs::create_dir_all(directory).is_err() {
+        return;
+    }
+    for (path, tile) in writes {
+        let result = env.with_local_frame(32, |env| {
+            write(&mut Canvas::new(env, graphics), &path, &tile)
+        });
+        if result.is_err() {
+            let _ = env.exception_clear();
+        }
+    }
+    let _ = prune(directory);
 }
 
 pub fn asset<'local>(

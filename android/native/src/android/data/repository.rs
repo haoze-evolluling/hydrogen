@@ -13,6 +13,7 @@ use std::sync::{
 use std::thread;
 
 const ITEM: &str = "com/hydrogen/launcher/data/AppItem";
+const TILE_ART: &str = "com/hydrogen/launcher/data/TileArt";
 
 static REPOSITORY_LOAD: Mutex<()> = Mutex::new(());
 
@@ -33,8 +34,8 @@ struct ArtJob<'a> {
 
 struct Entry {
     index: usize,
-    tile: Arc<Tile>,
-    created: Option<PathBuf>,
+    path: PathBuf,
+    created: Option<(PathBuf, Arc<Tile>)>,
 }
 
 impl ArtJob<'_> {
@@ -51,10 +52,12 @@ impl ArtJob<'_> {
             self.width,
             self.resources,
         );
-        if let Some(tile) = cache::lookup(&mut Canvas::new(env, &self.graphics), &path) {
+        // A complete cache file is all the renderer needs: only the path is
+        // returned, so the loader never keeps tile bitmaps alive.
+        if cache::is_cached(&path) {
             return Ok(Some(Entry {
                 index,
-                tile,
+                path,
                 created: None,
             }));
         }
@@ -69,12 +72,10 @@ impl ArtJob<'_> {
         else {
             return Ok(None);
         };
-        let tile = Arc::new(tile);
-        cache::remember(path.clone(), tile.clone());
         Ok(Some(Entry {
             index,
-            tile,
-            created: Some(path),
+            path: path.clone(),
+            created: Some((path, Arc::new(tile))),
         }))
     }
 
@@ -105,10 +106,10 @@ fn load_art(
     apps: &[catalog::App],
     width: i32,
     resources: &str,
-) -> Result<Vec<Option<Arc<Tile>>>> {
-    let mut artwork = vec![None; apps.len()];
+) -> Result<Vec<Option<PathBuf>>> {
+    let mut paths = vec![None; apps.len()];
     if apps.is_empty() {
-        return Ok(artwork);
+        return Ok(paths);
     }
     let directory = PathBuf::from(text_method(env, android, "getCachePath")?).join("tileart");
     let vm = env.get_java_vm()?;
@@ -157,13 +158,14 @@ fn load_art(
 
     let mut writes = Vec::new();
     for entry in results {
-        if let Some(path) = entry.created {
-            writes.push((path, entry.tile.clone()));
+        if let Some(created) = entry.created {
+            writes.push(created);
         }
-        artwork[entry.index] = Some(entry.tile);
+        paths[entry.index] = Some(entry.path);
     }
+    // Wait for the batch so every returned path is readable by the renderer.
     cache::persist(env, directory, writes)?;
-    Ok(artwork)
+    Ok(paths)
 }
 
 pub fn load<'local>(
@@ -180,19 +182,22 @@ pub fn load<'local>(
     }
     let resources = string(env, &resources)?;
     let apps = catalog::load(env, android, &resources, refresh)?;
-    let tiles = load_art(env, android, caller, &apps, width, &resources)?;
+    let paths = load_art(env, android, caller, &apps, width, &resources)?;
     if interrupted(env, caller)? {
         return Ok(env.new_object_array(0, ITEM, JObject::null())?);
     }
 
     let items = env.new_object_array(apps.len().try_into()?, ITEM, JObject::null())?;
-    for (i, (app, tile)) in apps.into_iter().zip(tiles).enumerate() {
+    for (i, (app, path)) in apps.into_iter().zip(paths).enumerate() {
         env.with_local_frame(16, |env| -> Result<()> {
             let label = env.new_string(&app.row.label)?;
             let pkg = env.new_string(&app.row.package)?;
             let intent = platform::launch_intent(env, android, &app.row.package, &app.activity, app.category)?;
-            let art = match tile {
-                Some(art) => art.java(env)?,
+            let art = match path {
+                Some(path) => {
+                    let path = env.new_string(path.to_string_lossy())?;
+                    env.new_object(TILE_ART, "(Ljava/lang/String;)V", &[(&path).into()])?
+                }
                 None => JObject::null(),
             };
             let item = env.new_object(ITEM,
