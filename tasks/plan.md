@@ -14,9 +14,9 @@
 - **渲染线程独占 Surface 生命周期**：`detach`、`NativeBridge.surfaceDestroyed()` 与 `quitSafely()` 都 post 到渲染线程按队列顺序执行；主线程只等待线程退出，不读写 `SurfaceRenderer` 字段。旧线程未退出前不启动第二个渲染线程。
 - **文字/图标栅格化失败降级为缺图**：`text.rs` 在 JNI 调用失败或入口已有挂起异常时清理异常并记录，返回空图且不写入缓存；删除三处用 `exception_check()` 让整帧失败的逻辑。
 - **更新流程一致收紧**：下载地址只接受 `https://`（Rust 与 Kotlin 一致）；无法解析的数字点标签返回 `Failed`；响应体 512 KB 上限；`checking` 用 `try/finally` 复位并保留 `CancellationException`。
-- **磁贴位图按需加载（方案 A，见 Open Questions）**：`TileArt` 从携带位图改为携带磁贴缓存路径；网格与 Dock 在需要上传纹理时才通过 `cache::lookup` 解码；常驻位图数量受 64 项内存 LRU 与可见行约束，不随应用数线性增长。
-- **测试专用 GPU 代码用 `#[cfg(debug_assertions)]` 隔离（见 Open Questions）**：设备测试跑 Debug APK（`cargo build` 开启 debug assertions），Release（`--release`）不包含探针、自检与离屏入口；不改 Gradle 构建参数。
-- **文档只做删除**：`docs/` 是 `3539ddb` 主动删除的，本次删掉 README 中失效引用而不是恢复旧文档（见 Open Questions）。
+- **磁贴位图按需加载（方案 A，已确认）**：`TileArt` 从携带位图改为携带磁贴缓存路径；网格与 Dock 在需要上传纹理时才通过 `cache::lookup` 解码；常驻位图数量受 64 项内存 LRU 与可见行约束，不随应用数线性增长。
+- **测试专用 GPU 代码用 `#[cfg(debug_assertions)]` 隔离（已确认）**：设备测试跑 Debug APK（`cargo build` 开启 debug assertions），Release（`--release`）不包含探针、自检与离屏入口；不改 Gradle 构建参数。
+- **文档只做删除（已确认）**：`docs/` 是 `3539ddb` 主动删除的，本次删掉 README 中失效引用而不是恢复旧文档。
 
 ## Task List
 
@@ -80,15 +80,8 @@
 | 移除 `allow(dead_code)` 暴露更多未使用代码 | 低 | 同一任务内逐项删除或加 cfg，不重新加回 allow |
 | 磁贴加载阶段仍会临时生成全部位图 | 低 | 本次只修常驻内存；峰值在加载结束即释放，作为后续优化（方案 B）记录 |
 
-## Open Questions
+## Decisions（已确认）
 
-1. **发现 5（磁贴内存）实现方案**：计划按 **A** 编写。
-   - A（推荐）按路径懒加载：`TileArt` 只存缓存路径，网格上传时经 `cache::lookup` 从 LRU/磁盘解码。常驻内存有界，改动集中在数据契约与网格上传。
-   - B 延迟生成：目录扫描不生成磁贴，首次可见时才由 painter 生成。启动更快，但首次滚动每张几十毫秒且要处理并发生成，改动最大。
-   - C 仅缩小位图：不改结构，按网格单元尺寸缩小位图。改动最小，但内存仍随应用数线性增长。
-2. **发现 9（测试代码移出 Release）隔离方式**：计划按 `#[cfg(debug_assertions)]` 编写。
-   - `#[cfg(debug_assertions)]`（推荐）：零构建配置改动，Debug 设备测试照常可用。
-   - cargo feature：Gradle 仅对 debug 变体传 `--features test-hooks`，更显式但要改 `build.gradle.kts` 的 `BuildRust`。
-3. **发现 10（README 失效引用）**：计划按删除引用编写。
-   - 删除引用（推荐）：`docs/` 已在 `3539ddb` 主动删除。
-   - 恢复文档：从 git 历史取回三份文档，但可能再次过期。
+1. **发现 5（磁贴内存）**：方案 A，按路径懒加载（`TileArt` 只存缓存路径，上传时经 `cache::lookup` 从 LRU/磁盘解码）。
+2. **发现 9（测试代码移出 Release）**：`#[cfg(debug_assertions)]`，不改 Gradle 构建参数。
+3. **发现 10（README 失效引用）**：删除引用，不恢复 `docs/`。

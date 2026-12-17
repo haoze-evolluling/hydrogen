@@ -149,7 +149,7 @@
 
 ## Task 7: 清理 README 失效 docs 引用
 
-**Description:** README 第 72、118、217–218 行引用 `docs/ui-design.md`、`docs/rust-migration.md`、`docs/wgpu-migration.md`，`docs/` 已在 `3539ddb` 删除。删除这些链接与目录树条目（若选择恢复文档则改为建文件，见 plan.md 的 Open Questions）。
+**Description:** README 第 72、118、217–218 行引用 `docs/ui-design.md`、`docs/rust-migration.md`、`docs/wgpu-migration.md`，`docs/` 已在 `3539ddb` 删除。删除这些链接与目录树条目（已确认删除，不恢复文档）。
 
 **Acceptance criteria:**
 - [ ] `grep -n "docs/" README.md` 无结果，且 README 无其他失效相对链接
@@ -175,7 +175,7 @@
 
 ## Task 8: 应用磁贴位图按需加载
 
-**Description:** `NativeData.load`（`repository.rs:169-206`）为每个已安装应用返回带 `Bitmap` 的 `TileArt`，Kotlin 的 `LauncherApps.items` 常驻全部位图（`AppRepository.kt:11-17`、`NativeBridge.kt:39-42`）。改为 `TileArt` 只携带磁贴缓存路径（`TileArt.kt`）；`NativeData.load` 仍生成并落盘全部磁贴，但返回路径（`repository.rs` 不再调用 `Tile::java` 构造位图）；`NativeTile` 暴露 `tilePath` 并移除 `back/fore/at` 字段（`NativeBridge.kt`）；`NativeBridge_grid`/`dock`（`artwork.rs:63-125`）只读取路径；`GridItem`（`grid.rs:40-109`）不再长期持有位图 `GlobalRef`，在 `upload` 时通过 `cache::lookup`（`cache.rs:108-124`，64 项内存 LRU）从内存或磁盘 `.tile` 解码并上传纹理，滚出驻留区释放；`foreAt` 来自缓存中的 placement。`LibraryScrollTest` 的夹具改为写入 PNG 缓存文件。按方案 A 实施（见 plan.md 的 Open Questions）。
+**Description:** `NativeData.load`（`repository.rs:169-206`）为每个已安装应用返回带 `Bitmap` 的 `TileArt`，Kotlin 的 `LauncherApps.items` 常驻全部位图（`AppRepository.kt:11-17`、`NativeBridge.kt:39-42`）。改为 `TileArt` 只携带磁贴缓存路径（`TileArt.kt`）；`NativeData.load` 仍生成并落盘全部磁贴，但返回路径（`repository.rs` 不再调用 `Tile::java` 构造位图）；`NativeTile` 暴露 `tilePath` 并移除 `back/fore/at` 字段（`NativeBridge.kt`）；`NativeBridge_grid`/`dock`（`artwork.rs:63-125`）只读取路径；`GridItem`（`grid.rs:40-109`）不再长期持有位图 `GlobalRef`，在 `upload` 时通过 `cache::lookup`（`cache.rs:108-124`，64 项内存 LRU）从内存或磁盘 `.tile` 解码并上传纹理，滚出驻留区释放；`foreAt` 来自缓存中的 placement。`LibraryScrollTest` 的夹具改为写入 PNG 缓存文件。按方案 A 实施（已确认）。
 
 **Acceptance criteria:**
 - [ ] 加载完成后 Java 堆不持有全部应用位图：常驻位图引用只来自 64 项内存 LRU 与正在上传的可见项，不随已安装应用总数线性增长
