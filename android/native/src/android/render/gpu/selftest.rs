@@ -180,6 +180,19 @@ pub fn context_lifecycle(
                 super::error::GpuError::surface_lost("test").needs_surface_recreate(),
                 "Lost must request a surface recreate",
             );
+            c.that(
+                super::error::GpuError::surface_lost("test").is_surface_skip(),
+                "Lost must skip the frame instead of failing",
+            );
+            c.that(
+                !super::error::GpuError::new(
+                    super::error::GpuErrorKind::Validation,
+                    "test",
+                    "validation",
+                )
+                .is_surface_skip(),
+                "validation errors must stay fatal",
+            );
             c.note(format!("limits={}", ctx.max_texture_dimension_2d()));
         }
         Err(e) => c.failures.push(format!("from_surface failed: {e}")),
@@ -767,7 +780,7 @@ fn batch_wgpu_result(width: i32, height: i32) -> Result<Vec<u8>, String> {
             ));
         }
         runtime.frame = frame;
-        if !runtime.submit_frame() {
+        if runtime.submit_frame() != super::FrameOutcome::Presented {
             return Err("submit failed".to_owned());
         }
         runtime

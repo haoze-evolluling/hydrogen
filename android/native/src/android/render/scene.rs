@@ -581,15 +581,15 @@ impl Scene {
         blur_mode: BlurMode,
         hint: bool,
         now: Millis,
-    ) -> bool {
+    ) -> gpu::FrameOutcome {
         if viewport.width <= 0 || viewport.height <= 0 || density <= 0.0 {
-            return true;
+            return gpu::FrameOutcome::Presented;
         }
         gpu::begin_frame();
         gpu::with_runtime(|runtime| runtime.frame.clear([0.0, 0.0, 0.0, 0.0]));
         if !self.frame_record(text, viewport, density, blur_mode, hint, now) {
             gpu::discard_frame();
-            return false;
+            return gpu::FrameOutcome::Failed;
         }
         gpu::submit_frame()
     }

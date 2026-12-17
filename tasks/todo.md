@@ -32,14 +32,14 @@
 **Description:** `GpuRuntime::submit_frame`（`gpu/runtime.rs:184-215`）只在第一次 Outdated 时重试，随后 Outdated/Timeout/Occluded/Lost 都返回 `false`；`Scene::frame`（`scene.rs:576-595`）将其与录制失败合并，`NativeBridge_frame`（`render.rs:202-239`）返回 `-1`，`LauncherView.drawFrame`（`LauncherView.kt:475-480`）调用 `fail()`，`MainActivity.renderFailed()` 结束 Activity。改为把提交结果分为 `Presented`/`Skipped`/`Failed`：Outdated（重试一次后）、Timeout、Occluded、Lost 归为 `Skipped`，丢弃本帧命令并照常返回 `frame_reply(action)`；无运行时上下文、录制阶段失败仍为 `Failed`（`-1`）。可跳过错误只在状态变化时记录日志。
 
 **Acceptance criteria:**
-- [ ] 表面返回 Outdated（重试后）、Timeout、Occluded、Lost 时，`NativeBridge.frame` 返回非负的动作回复，`LauncherView` 不调用 `fail()`，Activity 不结束
-- [ ] 无 GPU 运行时或 `frame_record` 失败（如纹理句柄无效、uniform 缓冲不足）时仍返回 `-1` 并走 `renderFailed()`
-- [ ] 跳过帧不逐帧刷日志；连续渲染模式下继续每 16 ms 调度，条件恢复后下一帧正常呈现
+- [x] 表面返回 Outdated（重试后）、Timeout、Occluded、Lost 时，`NativeBridge.frame` 返回非负的动作回复，`LauncherView` 不调用 `fail()`，Activity 不结束
+- [x] 无 GPU 运行时或 `frame_record` 失败（如纹理句柄无效、uniform 缓冲不足）时仍返回 `-1` 并走 `renderFailed()`
+- [x] 跳过帧不逐帧刷日志；连续渲染模式下继续每 16 ms 调度，条件恢复后下一帧正常呈现
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器上 `adb shell input keyevent 26` 息屏再亮屏、切到其他应用再返回桌面，桌面不退出、画面恢复
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器上 `adb shell input keyevent 26` 息屏再亮屏、切到其他应用再返回桌面，桌面不退出、画面恢复
 
 **Dependencies:** Task 1（同改 `LauncherView.kt`，顺序执行）
 

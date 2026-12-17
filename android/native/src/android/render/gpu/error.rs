@@ -84,6 +84,13 @@ impl GpuError {
         matches!(self.kind, GpuErrorKind::SurfaceLost)
     }
 
+    /// The surface is temporarily unavailable: drop this frame and let the
+    /// next one present once the surface comes back. Never fatal for the
+    /// renderer; `SurfaceLost` recovers from the next `SurfaceHolder` callback.
+    pub fn is_surface_skip(&self) -> bool {
+        self.is_retryable() || self.needs_surface_recreate()
+    }
+
     pub fn is_device_lost(&self) -> bool {
         matches!(self.kind, GpuErrorKind::DeviceLost)
     }
@@ -118,6 +125,26 @@ impl GpuError {
             operation,
             "surface timeout; skip frame",
         )
+    }
+}
+
+/// Result of submitting one recorded frame.
+///
+/// `Skipped` means the surface was temporarily unavailable (outdated after its
+/// retry, timeout, occluded or lost): the frame's commands are dropped, but the
+/// renderer stays healthy and the caller still answers with a frame reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameOutcome {
+    Presented,
+    Skipped,
+    Failed,
+}
+
+impl FrameOutcome {
+    /// True when the frame was presented or intentionally skipped; only
+    /// [`FrameOutcome::Failed`] must tear the renderer down.
+    pub fn is_fatal(self) -> bool {
+        matches!(self, FrameOutcome::Failed)
     }
 }
 

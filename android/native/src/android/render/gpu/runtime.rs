@@ -5,7 +5,7 @@
 //! scene records into during one `Scene::frame` call, then submits once.
 
 use super::context::GpuContext;
-use super::error::GpuError;
+use super::error::{FrameOutcome, GpuError, GpuErrorKind};
 use super::frame::{Frame, FrameDevices};
 use super::pipeline::{BatchPipeline, GlassPipelines, TilePipeline};
 use super::texture::{TextureHandle, TextureStore};
@@ -41,6 +41,8 @@ pub struct GpuRuntime {
     pub white: TextureHandle,
     /// Set for off-screen test contexts: the texture `submit_frame` renders into.
     pub offscreen_target: Option<TextureHandle>,
+    /// Last reason a frame was skipped, so repeated skips log once per change.
+    skip_reason: Option<GpuErrorKind>,
 }
 
 impl GpuRuntime {
@@ -113,6 +115,7 @@ impl GpuRuntime {
             vertex_buffer: None,
             white,
             offscreen_target: None,
+            skip_reason: None,
         })
     }
 
@@ -151,10 +154,12 @@ impl GpuRuntime {
     }
 
     /// Submit the recorded frame to the surface (production) or the
-    /// off-screen target (tests). Never panics; returns false after logging.
-    pub fn submit_frame(&mut self) -> bool {
+    /// off-screen target (tests). Never panics; a temporarily unavailable
+    /// surface yields [`FrameOutcome::Skipped`] and is only logged when the
+    /// skip reason changes, so continuous rendering does not flood logcat.
+    pub fn submit_frame(&mut self) -> FrameOutcome {
         if self.frame.is_empty() {
-            return true;
+            return FrameOutcome::Presented;
         }
         if let Some(target) = self.offscreen_target {
             let size = match self.textures.entry(target) {
@@ -162,24 +167,27 @@ impl GpuRuntime {
                 None => {
                     log_error("submit frame: offscreen target was deleted");
                     self.frame.reset();
-                    return false;
+                    return FrameOutcome::Failed;
                 }
             };
-            let ok = {
+            let result = {
                 let view = match self.textures.entry(target) {
                     Some(entry) => entry.view.clone(),
-                    None => return false,
-                };
-                match self.submit_to_view(&view, size.width as u32, size.height as u32) {
-                    Ok(()) => true,
-                    Err(error) => {
-                        log_error(&format!("submit frame: {error}"));
-                        false
+                    None => {
+                        self.frame.reset();
+                        return FrameOutcome::Failed;
                     }
-                }
+                };
+                self.submit_to_view(&view, size.width as u32, size.height as u32)
             };
             self.frame.reset();
-            return ok;
+            return match result {
+                Ok(()) => FrameOutcome::Presented,
+                Err(error) => {
+                    log_error(&format!("submit frame: {error}"));
+                    FrameOutcome::Failed
+                }
+            };
         }
         let mut attempt = 0;
         let surface_texture = loop {
@@ -189,10 +197,15 @@ impl GpuRuntime {
                     attempt += 1;
                     continue;
                 }
+                Err(error) if error.is_surface_skip() => {
+                    self.frame.reset();
+                    self.log_skip(&error);
+                    return FrameOutcome::Skipped;
+                }
                 Err(error) => {
                     log_error(&format!("submit frame acquire: {error}"));
                     self.frame.reset();
-                    return false;
+                    return FrameOutcome::Failed;
                 }
             }
         };
@@ -205,12 +218,28 @@ impl GpuRuntime {
         match result {
             Ok(()) => {
                 self.context.queue().present(surface_texture);
-                true
+                self.clear_skip();
+                FrameOutcome::Presented
             }
             Err(error) => {
                 log_error(&format!("submit frame: {error}"));
-                false
+                FrameOutcome::Failed
             }
+        }
+    }
+
+    /// Record a skipped frame, logging only when the skip reason changes.
+    fn log_skip(&mut self, error: &GpuError) {
+        let reason = error.kind();
+        if self.skip_reason != Some(reason) {
+            self.skip_reason = Some(reason);
+            log(&format!("submit frame skipped: {error}"));
+        }
+    }
+
+    fn clear_skip(&mut self) {
+        if self.skip_reason.take().is_some() {
+            log("submit frame presented again");
         }
     }
 }
@@ -360,7 +389,8 @@ pub fn discard_frame() {
     });
 }
 
-/// Submit the frame recorded since `begin_frame`. Returns true on success.
-pub fn submit_frame() -> bool {
-    with_runtime(|runtime| runtime.submit_frame()).unwrap_or(false)
+/// Submit the frame recorded since `begin_frame`. Missing runtime context is
+/// fatal; a temporarily unavailable surface yields [`FrameOutcome::Skipped`].
+pub fn submit_frame() -> FrameOutcome {
+    with_runtime(|runtime| runtime.submit_frame()).unwrap_or(FrameOutcome::Failed)
 }

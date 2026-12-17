@@ -222,17 +222,18 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_frame<'local>(
                 max_width: width,
                 mode: TextMode::Default,
             };
-            if scene.frame(
+            let outcome = scene.frame(
                 &mut text,
                 Size { width, height },
                 density,
                 BlurMode::try_from(blur_mode).unwrap_or(BlurMode::Approximate),
                 hint != 0,
                 now,
-            ) {
-                scene.frame_reply(action)
-            } else {
+            );
+            if outcome.is_fatal() {
                 -1
+            } else {
+                scene.frame_reply(action)
             }
         }))
     })

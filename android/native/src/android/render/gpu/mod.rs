@@ -19,7 +19,7 @@ mod uniform;
 
 pub use batch::{record_batch_current, record_batch_scissored_current};
 pub use context::GpuContext;
-pub use error::{GpuError, GpuErrorKind};
+pub use error::{FrameOutcome, GpuError, GpuErrorKind};
 pub use frame::{
     BatchDraw, BatchRun, Frame, FrameCommand, FrameDevices, GlassBlurDraw, GlassCropDraw,
     GlassSurfaceDraw, TileBakeDraw,
