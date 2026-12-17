@@ -20,9 +20,11 @@ import kotlin.math.abs
  * threshold (mean abs diff <= 1/255, max channel diff <= 3/255).
  *
  * The manifest hashes were regenerated after the Lucide icon migration and
- * the focus ring restyle (2026-12-17), which intentionally changed the frames
- * containing dock tiles, focus rings or the quick settings panel; the
- * remaining frames keep their GLES hashes.
+ * the focus ring restyle (2026-12-17), and again after the visual parameters
+ * (glass blur/lens, tile and panel shadows, glass rims, stroke feathering and
+ * the top bar focus ring width) were unified to design units (2026-12-17),
+ * which changed the frames containing dock tiles, panels, focus rings or
+ * shadows; the remaining frames keep their previous hashes.
  */
 class WgpuPhaseTwoParityTest {
     internal var sdk: Int = 33

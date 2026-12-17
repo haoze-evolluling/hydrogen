@@ -165,14 +165,14 @@
 **Description:** Task 1–6 改变了玻璃模糊/透镜、磁贴阴影与边缘、Dock/面板阴影、玻璃高光、顶部栏焦点环等画面，重新生成 `wgpu-baseline-manifest.txt` 的 45 张参考帧哈希（42 张 480 × 270 × 三档模糊 + 3 张 1280 × 720）。沿用上次流程：临时让 `WgpuPhaseTwoParityTest` 把 `compareBytes` 的输入写入设备 `/sdcard/Download/wgpu-baseline/rebaseline/`，运行该测试类拉取 45 张帧并计算 SHA-256，更新清单后还原测试文件（仅保留 KDoc 说明更新）。
 
 **Acceptance criteria:**
-- [ ] 清单 45 行格式与顺序保持不变，仅哈希更新（无增删帧）
-- [ ] `WgpuPhaseTwoParityTest.kt` 中无临时捕获代码，KDoc 说明同步为本次调整
-- [ ] `WgpuPhaseTwoParityTest`、`GlassTierParityTest`、`TileBakeTest` 全部通过
+- [x] 清单 45 行格式与顺序保持不变，仅哈希更新（无增删帧）
+- [x] `WgpuPhaseTwoParityTest.kt` 中无临时捕获代码，KDoc 说明同步为本次调整
+- [x] `WgpuPhaseTwoParityTest`、`GlassTierParityTest`、`TileBakeTest` 全部通过
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64`（全量 34 项）
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebugAndroidTest -PabiFilters=x86_64`
-- [ ] Manual check: 对比清单变更统计（无焦点框/玻璃/阴影的帧按实际结果保持不变或变化）
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64`（全量 34 项）
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebugAndroidTest -PabiFilters=x86_64`
+- [x] Manual check: 对比清单变更统计（无焦点框/玻璃/阴影的帧按实际结果保持不变或变化）
 
 **Dependencies:** Tasks 1–6
 
@@ -187,14 +187,14 @@
 **Description:** 确认 `git status` 仅含本次相关修改，执行最终检查与全量仪器测试，按 AGENTS.md 用中文 Conventional Commit 提交（如 `fix: 统一视觉参数缩放基准并补全描边抗锯齿`），提交信息末尾附 `Co-Authored-By: Claude Code <noreply@anthropic.com>`。
 
 **Acceptance criteria:**
-- [ ] 工作区干净，无未提交的临时文件或调试代码
-- [ ] 所有检查通过，Android 目标 clippy 仅剩既有告警
-- [ ] 提交信息符合 Conventional Commits 且只包含计划内文件
+- [x] 工作区干净，无未提交的临时文件或调试代码
+- [x] 所有检查通过，Android 目标 clippy 仅剩既有告警
+- [x] 提交信息符合 Conventional Commits 且只包含计划内文件
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`；`cd android; .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64`
-- [ ] Build succeeds: `cargo fmt --check`、`cargo clippy --all-targets`、`assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: `git show --stat HEAD` 仅包含计划内文件
+- [x] Tests pass: `cd android/native; cargo test`；`cd android; .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64`
+- [x] Build succeeds: `cargo fmt --check`、`cargo clippy --all-targets`、`assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: `git show --stat HEAD` 仅包含计划内文件
 
 **Dependencies:** Task 7
 
@@ -205,6 +205,6 @@
 
 ## Checkpoint: Complete
 
-- [ ] 全量 `connectedDebugAndroidTest` 34 项通过
-- [ ] 45 张参考帧哈希已更新且与测试一致
-- [ ] 工作区仅包含本次相关修改并已提交
+- [x] 全量 `connectedDebugAndroidTest` 34 项通过
+- [x] 45 张参考帧哈希已更新且与测试一致
+- [x] 工作区仅包含本次相关修改并已提交

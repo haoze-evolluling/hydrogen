@@ -50,14 +50,14 @@
 
 ### Phase 3: 基线重建与验收
 
-- [ ] Task 7: 重新生成参考帧基线并更新测试说明
-- [ ] Task 8: 最终验收并提交 Git
+- [x] Task 7: 重新生成参考帧基线并更新测试说明
+- [x] Task 8: 最终验收并提交 Git
 
 ### Checkpoint: Complete
 
-- [ ] 全量 `connectedDebugAndroidTest` 34 项通过
-- [ ] 45 张参考帧哈希已更新且与测试一致
-- [ ] 工作区仅包含本次相关修改并已提交
+- [x] 全量 `connectedDebugAndroidTest` 34 项通过
+- [x] 45 张参考帧哈希已更新且与测试一致
+- [x] 工作区仅包含本次相关修改并已提交
 
 ## Risks and Mitigations
 
