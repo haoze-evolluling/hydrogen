@@ -42,10 +42,8 @@ pub const DARK_CLOCK_ALPHA: f32 = 0.50;
 pub const DEFAULT_HINT_FILL: f32 = 0.62;
 pub const DEFAULT_HINT_STROKE: f32 = 0.20;
 pub const CLOCK_ICON_ALPHA: f32 = 0.96;
-pub const SLIDER_RAIL_ALPHA: f32 = 0.85;
 pub const SLIDER_KNOB_ALPHA: f32 = 0.92;
 pub const QUICK_GLYPH_ALPHA: f32 = 0.92;
-pub const QUICK_GLYPH_SECONDARY: f32 = 0.85;
 
 pub const LIST_FILL: f32 = 0.05;
 pub const LIST_FOCUS_FILL: f32 = 0.18;

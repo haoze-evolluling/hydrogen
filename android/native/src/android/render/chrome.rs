@@ -1,6 +1,7 @@
 use super::anim::fast_out_slow_in;
 use super::batch::{Batch, Color};
 use super::home::{Millis, Row, Target};
+use super::icons::Icon;
 use super::scene::rim;
 use super::text::TextPainter;
 use crate::android::theme::{
@@ -83,32 +84,6 @@ fn border(batch: &mut Batch, outline: &[Edge], width: f32, color: Color) {
         [1.0; 2],
     );
     batch.band(outline, shift, [0.5 - aa, 0.5], paint, [1.0, 0.0]);
-}
-
-fn sliders(batch: &mut Batch, cx: f32, cy: f32, size: f32) {
-    let (left, top) = (cx - size / 2.0, cy - size / 2.0);
-    for (x, y) in top::SETTINGS_SLIDERS {
-        pill(
-            batch,
-            Rect::new(
-                left + size * top::SLIDER_RAIL_INSET,
-                top + size * (y - top::SLIDER_RAIL_RADIUS),
-                size * (1.0 - 2.0 * top::SLIDER_RAIL_INSET),
-                size * (2.0 * top::SLIDER_RAIL_RADIUS),
-            ),
-            Color::rgb(color::WHITE, color::SLIDER_RAIL_ALPHA),
-        );
-        pill(
-            batch,
-            Rect::new(
-                left + size * (x - top::SLIDER_KNOB_RADIUS),
-                top + size * (y - top::SLIDER_KNOB_RADIUS),
-                size * (2.0 * top::SLIDER_KNOB_RADIUS),
-                size * (2.0 * top::SLIDER_KNOB_RADIUS),
-            ),
-            Color::rgb(color::WHITE, color::SLIDER_KNOB_ALPHA),
-        );
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -452,68 +427,31 @@ pub fn top_bar(
         }
         let center = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
         if i == 1 {
-            sliders(
+            let size = (r.h * top::SETTINGS_ICON_RATIO).round();
+            let icon = text.icon(Icon::Sliders, size);
+            icon.draw(
                 batch,
-                center.x,
-                center.y,
-                (r.h * top::SETTINGS_ICON_RATIO).round(),
+                center.x - icon.size / 2.0,
+                center.y - icon.size / 2.0,
+                Color::rgb(color::WHITE, color::SLIDER_KNOB_ALPHA),
             );
         } else {
-            let radius = l.px(top::CLOCK_ICON) / 2.0;
+            let size = l.px(top::CLOCK_ICON);
+            let icon = text.icon(Icon::Clock, size);
             let cx = if l.rtl {
-                r.right() - l.px(top::CLOCK_PADDING) - radius
+                r.right() - l.px(top::CLOCK_PADDING) - size / 2.0
             } else {
-                r.x + l.px(top::CLOCK_PADDING) + radius
+                r.x + l.px(top::CLOCK_PADDING) + size / 2.0
             };
             let cy = center.y;
             let mint = Color::rgb(color::ACCENT, color::CLOCK_ICON_ALPHA);
-            let diameter = 2.0 * top::CLOCK_OUTLINE_RATIO * radius;
-            let circle = Rect::new(cx - diameter / 2.0, cy - diameter / 2.0, diameter, diameter);
-            border(
-                batch,
-                &smooth_rect(circle, diameter / 2.0, 0.0),
-                top::CLOCK_STROKE_RATIO * radius,
-                mint,
-            );
-            let pen = top::CLOCK_STROKE_RATIO * radius;
-            pill(
-                batch,
-                Rect::new(
-                    cx - pen / 2.0,
-                    cy - radius * top::CLOCK_MINUTE_HAND - pen / 2.0,
-                    pen,
-                    radius * top::CLOCK_MINUTE_HAND + pen,
-                ),
-                mint,
-            );
-            let hand = Point::new(
-                radius * top::CLOCK_HOUR_HAND[0],
-                radius * top::CLOCK_HOUR_HAND[1],
-            );
-            let len = hand.length();
-            let dir = hand * (1.0 / len);
-            let normal = Point::new(-dir.y, dir.x);
-            let mut hand_path = smooth_rect(
-                Rect::new(-pen / 2.0, -pen / 2.0, len + pen, pen),
-                pen / 2.0,
-                0.0,
-            );
-            for edge in &mut hand_path {
-                edge.point = Point::new(cx, cy) + dir * edge.point.x + normal * edge.point.y;
-                edge.normal = dir * edge.normal.x + normal * edge.normal.y;
-            }
-            batch.shape(
-                Rect::new(cx - pen / 2.0, cy - pen / 2.0, hand.x + pen, hand.y + pen),
-                &hand_path,
-                mint,
-                0,
-            );
+            icon.draw(batch, cx - icon.size / 2.0, cy - icon.size / 2.0, mint);
             label.draw(
                 batch,
                 if l.rtl {
                     r.x + l.px(top::CLOCK_PADDING)
                 } else {
-                    cx + radius + l.px(top::CLOCK_LABEL_GAP)
+                    cx + size / 2.0 + l.px(top::CLOCK_LABEL_GAP)
                 },
                 r.y + (r.h - label.h) / 2.0,
                 1.0,

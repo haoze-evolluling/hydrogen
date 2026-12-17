@@ -170,14 +170,10 @@ pub struct TilePipeline {
 
 impl TilePipeline {
     pub fn create(context: &GpuContext, texture_layout: &wgpu::BindGroupLayout) -> Option<Self> {
-        use crate::android::theme::{color, effects::tile as spec, layout::top_bar as top, motion};
+        use crate::android::theme::{color, effects::tile as spec, motion};
         let floats = [
             ("GLYPH_SIZE_RATIO", spec::GLYPH_SIZE_RATIO),
-            ("SLIDER_KNOB_ALPHA", spec::SLIDER_KNOB_ALPHA),
-            ("LIBRARY_CELL_ALPHA", spec::LIBRARY_CELL_ALPHA),
-            ("LIBRARY_CELL_SIZE", spec::LIBRARY_CELL_SIZE),
-            ("LIBRARY_CELL_STRIDE", spec::LIBRARY_CELL_STRIDE),
-            ("LIBRARY_CELL_RADIUS", spec::LIBRARY_CELL_RADIUS),
+            ("GLYPH_ALPHA", spec::GLYPH_ALPHA),
             ("GLOW_ALPHA", spec::GLOW_ALPHA),
             ("GLOW_LIFT", spec::GLOW_LIFT),
             ("TOP_LIGHT_ALPHA", spec::TOP_LIGHT_ALPHA),
@@ -198,10 +194,6 @@ impl TilePipeline {
             ("TILE_LOGO_LEAN", motion::TILE_LOGO_LEAN),
             ("TILE_LOGO_SHIFT", motion::TILE_LOGO_SHIFT),
             ("TILE_LOGO_ZOOM", motion::TILE_LOGO_ZOOM),
-            ("SLIDER_RAIL_RADIUS", top::SLIDER_RAIL_RADIUS),
-            ("SLIDER_KNOB_RADIUS", top::SLIDER_KNOB_RADIUS),
-            ("SLIDER_RAIL_ALPHA", color::SLIDER_RAIL_ALPHA),
-            ("SLIDER_RAIL_CENTER_INSET", top::SLIDER_RAIL_CENTER_INSET),
         ];
         let colors = [
             ("LIBRARY_START", color::LIBRARY_TILE[0]),
@@ -213,11 +205,7 @@ impl TilePipeline {
             ("TILE_ACCENT", color::ACCENT),
             ("TILE_HIGHLIGHT", color::WHITE),
         ];
-        let mut consts = shader::wgsl_consts(&floats, &colors);
-        let [(x0, y0), (x1, y1), (x2, y2)] = top::SETTINGS_SLIDERS;
-        consts.push_str(&format!(
-            "const SLIDER_X: vec3<f32> = vec3<f32>({x0:?}, {x1:?}, {x2:?});\nconst SLIDER_Y: vec3<f32> = vec3<f32>({y0:?}, {y1:?}, {y2:?});\n"
-        ));
+        let consts = shader::wgsl_consts(&floats, &colors);
         let source = shader::with_consts(&consts, include_str!("../shaders/tile.wgsl"));
         let device = context.device();
         let fragment = shader::create_module(device, "Dock tile", &source)?;

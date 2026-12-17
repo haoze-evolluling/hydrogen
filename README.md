@@ -63,6 +63,7 @@ Hydrogen 是一款面向 Android TV 与电视盒子的桌面启动器（Launcher
 - 注册 HOME、LAUNCHER 与 LEANBACK_LAUNCHER，作为桌面时使用 `singleTask` 启动模式，固定横屏，并在常见配置变化时避免重建。
 - 每次回到前台检测当前是否为默认桌面，未设置时在首页显示提示。
 - 分辨率、密度、语言或 UI 模式变化时，按新的磁贴宽度重新加载应用并预生成图标。
+- 界面图标统一取自 Lucide（ISC 许可），由 Rust 内嵌路径数据、Kotlin `TextRasterizer` 经 Android Canvas 栅格化为纹理并缓存。
 - 通过 `ExploreByTouchHelper` 暴露虚拟无障碍节点，覆盖问候语、时间、设置按钮、Dock 图标、网格项与设置行；支持无障碍点击与长按，节点几何与绘制、命中测试共用同一套数据。
 - 界面文案为中文，文本方向与对齐跟随系统布局方向，应用名称跟随系统语言。
 
@@ -116,6 +117,7 @@ hydrogen/
 ├── artwork/                              项目美术资源
 ├── docs/rust-migration.md                Rust 迁移与验收记录
 ├── AGENTS.md                             开发约定
+├── THIRD_PARTY_NOTICES.md                第三方图标库许可声明
 ├── LICENSE                               GPL-3.0
 └── README.md
 ```

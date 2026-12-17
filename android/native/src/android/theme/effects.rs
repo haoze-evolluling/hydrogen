@@ -84,11 +84,7 @@ pub mod tile {
     pub const RING_HIGHLIGHTS: [(f32, f32); 3] = [(0.0, 1.0), (0.5, 0.80), (1.0, 0.95)];
 
     pub const GLYPH_SIZE_RATIO: f32 = 0.30;
-    pub const SLIDER_KNOB_ALPHA: f32 = 0.96;
-    pub const LIBRARY_CELL_ALPHA: f32 = 0.85;
-    pub const LIBRARY_CELL_SIZE: f32 = 0.44;
-    pub const LIBRARY_CELL_STRIDE: f32 = 0.56;
-    pub const LIBRARY_CELL_RADIUS: f32 = 0.28;
+    pub const GLYPH_ALPHA: f32 = 0.92;
     pub const GLOW_ALPHA: f32 = 0.16;
     pub const GLOW_LIFT: f32 = 0.10;
     pub const TOP_LIGHT_ALPHA: f32 = 0.07;

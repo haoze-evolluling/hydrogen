@@ -1,9 +1,11 @@
 package com.hydrogen.launcher.render
 
+import android.annotation.SuppressLint
 import android.content.res.Resources
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
@@ -13,6 +15,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import androidx.annotation.Keep
+import androidx.core.graphics.PathParser
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
@@ -75,6 +78,31 @@ internal class TextRasterizer(private val resources: Resources) {
             val canvas = Canvas(it)
             canvas.translate(pad.toFloat(), pad + (metrics[1] - layout.height) / 2f)
             layout.draw(canvas)
+        }
+    }
+
+    /** Rasterizes one Lucide path as a white alpha mask; the batch vertex color supplies the tint. */
+    @SuppressLint("RestrictedApi")
+    @Keep
+    fun rasterizeIcon(pathData: String, viewBox: Float, strokeWidth: Float, sizePx: Int): Bitmap {
+        val size = sizePx.coerceAtLeast(1)
+        val path = PathParser.createPathFromPathData(pathData)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            if (strokeWidth > 0f) {
+                style = Paint.Style.STROKE
+                this.strokeWidth = strokeWidth
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            } else {
+                style = Paint.Style.FILL
+            }
+        }
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+            val canvas = Canvas(it)
+            val scale = size / viewBox
+            canvas.scale(scale, scale)
+            canvas.drawPath(path, paint)
         }
     }
 }

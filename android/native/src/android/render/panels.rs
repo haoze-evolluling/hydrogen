@@ -1,5 +1,4 @@
 mod editor;
-mod glyphs;
 mod options;
 mod quick;
 

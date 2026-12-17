@@ -59,15 +59,6 @@ pub mod top_bar {
     pub const CLOCK_ICON: f32 = 18.0;
     pub const CLOCK_LABEL_GAP: f32 = 10.0;
     pub const SETTINGS_ICON_RATIO: f32 = 0.52;
-    pub const CLOCK_OUTLINE_RATIO: f32 = 0.93;
-    pub const CLOCK_STROKE_RATIO: f32 = 0.14;
-    pub const CLOCK_MINUTE_HAND: f32 = 0.48;
-    pub const CLOCK_HOUR_HAND: [f32; 2] = [0.4, 0.1];
-    pub const SETTINGS_SLIDERS: [(f32, f32); 3] = [(0.66, 0.24), (0.38, 0.5), (0.58, 0.76)];
-    pub const SLIDER_RAIL_INSET: f32 = 0.055;
-    pub const SLIDER_RAIL_RADIUS: f32 = 0.045;
-    pub const SLIDER_RAIL_CENTER_INSET: f32 = SLIDER_RAIL_INSET + SLIDER_RAIL_RADIUS;
-    pub const SLIDER_KNOB_RADIUS: f32 = 0.13;
 }
 
 pub mod default_hint {

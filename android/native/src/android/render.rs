@@ -6,6 +6,7 @@ mod glass;
 mod gpu;
 mod grid;
 mod home;
+mod icons;
 mod panels;
 mod scene;
 mod text;

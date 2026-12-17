@@ -2,6 +2,7 @@ use super::{
     anim::Spring,
     batch::{Batch, Color, alpha_stops, sample},
     gpu::{self, TileBakeDraw, TileUniform},
+    icons::Icon,
     text::TextPainter,
 };
 use crate::android::theme::{
@@ -157,6 +158,17 @@ impl TilePainter {
             at.h = (letters.h + 2.0 * letters.pad) / h;
             at.x = 0.5 - at.w / 2.0;
             at.y = 0.5 - at.h / 2.0;
+        }
+        if tile.kind != TileKind::App {
+            let icon = match tile.kind {
+                TileKind::Library => Icon::Grid,
+                TileKind::Settings => Icon::Sliders,
+                TileKind::App => unreachable!(),
+            };
+            let px = (w * spec::GLYPH_SIZE_RATIO * motion::TILE_FOCUS_SCALE)
+                .ceil()
+                .max(1.0);
+            fore = text.icon(icon, px).texture;
         }
         let (ww, hh) = (
             (w * motion::TILE_FOCUS_SCALE).ceil() as i32,

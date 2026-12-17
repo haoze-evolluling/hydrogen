@@ -1,9 +1,10 @@
-use super::{CardSurface, glyphs::glyph, round_box, text_x};
+use super::{CardSurface, round_box, text_x};
 use crate::android::render::{
     anim::Spring,
     batch::{Batch, Color},
     chrome::{ClockText, Layout, contains},
     home::{DOWN, LEFT, RIGHT, UP},
+    icons::Icon,
     text::TextPainter,
 };
 use crate::android::theme::{
@@ -22,6 +23,16 @@ const LABELS: [&str; 8] = [
     "壁纸",
     "待机时钟",
     "桌面管理",
+];
+const CARD_ICONS: [Icon; 8] = [
+    Icon::House,
+    Icon::Sliders,
+    Icon::Refresh,
+    Icon::Download,
+    Icon::Droplet,
+    Icon::Image,
+    Icon::Clock,
+    Icon::Grid,
 ];
 pub const SETTINGS_COUNT: i32 = LABELS.len() as i32;
 const HINT: &str = "按方向键选择 · OK 确认 · 返回键关闭";
@@ -240,8 +251,13 @@ impl QuickSettings {
         let sub = t.get(&self.data.subtitles[i], type_spec::QUICK_CARD_DETAIL);
         let h = l.px(q::CARD_TEXT_HEIGHT) + label.h + sub.h;
         let top = r.y + (r.h - h) / 2.0;
-        let icon = l.px(q::CARD_ICON);
-        glyph(b, Rect::new(r.x + (r.w - icon) / 2.0, top, icon, icon), i);
+        let icon = t.icon(CARD_ICONS[i], l.px(q::CARD_ICON));
+        icon.draw(
+            b,
+            r.x + (r.w - icon.size) / 2.0,
+            top,
+            Color::rgb(color::WHITE, color::QUICK_GLYPH_ALPHA),
+        );
         label.draw(
             b,
             r.x + (r.w - label.w) / 2.0,

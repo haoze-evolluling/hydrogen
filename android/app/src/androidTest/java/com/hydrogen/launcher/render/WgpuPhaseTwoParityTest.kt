@@ -18,6 +18,10 @@ import kotlin.math.abs
  * Phase 2 parity check: the production wgpu path driven through the off-screen
  * harness must reproduce the Phase 0 GLES reference frames within the agreed
  * threshold (mean abs diff <= 1/255, max channel diff <= 3/255).
+ *
+ * The manifest hashes were regenerated after the Lucide icon migration
+ * (2026-12-17), which intentionally changed the frames containing dock tiles
+ * or the quick settings panel; the remaining frames keep their GLES hashes.
  */
 class WgpuPhaseTwoParityTest {
     internal var sdk: Int = 33

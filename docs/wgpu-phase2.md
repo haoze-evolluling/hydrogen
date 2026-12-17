@@ -139,3 +139,8 @@ Phase 2 把 Scene 的全部绘制迁到 wgpu：磁贴离屏烘焙、玻璃 crop/
   用例均在 wgpu 离屏 harness 上通过（含 recreatingContextsRendersWithSupportedGlassTiers）。
 - `shader.rs`/`gpu/selftest.rs` 的旧 GLES 参考代码继续保留到 Task 15 删除。
 - 性能未在本 Phase 测量（Task 17）。
+
+> 2026-12-17 图标库迁移（Lucide）后，Dock 磁贴与快捷设置面板图标按预期变化。
+> `wgpu-baseline-manifest.txt` 中 30 张包含 Dock 或快捷设置的帧哈希已重新生成，
+> Options/Picker 等 15 张不含图标的帧保持原值；上表 Phase 2 的 GLES 逐字节对账结果
+> 保留为迁移当时的验收记录。

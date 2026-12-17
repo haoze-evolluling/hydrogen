@@ -1,6 +1,7 @@
 use super::{
     batch::{Batch, Color},
     gpu,
+    icons::{Icon, IconImage, STROKE_WIDTH, VIEW_BOX},
 };
 use crate::android::theme::typography::{PANEL_LINE_HEIGHT, TextStyle};
 use crate::geometry::Rect;
@@ -54,9 +55,20 @@ struct Entry {
     image: TextImage,
 }
 
+struct IconEntry {
+    icon: Icon,
+    size: i32,
+    texture: u32,
+}
+
+fn icon_bytes(size: i32) -> usize {
+    (size * size * 4) as usize
+}
+
 #[derive(Default)]
 pub struct TextCache {
     entries: VecDeque<Entry>,
+    icons: VecDeque<IconEntry>,
     bytes: usize,
 }
 
@@ -65,16 +77,23 @@ impl TextCache {
         for entry in self.entries.drain(..) {
             gpu::delete_textures(&[entry.image.texture]);
         }
+        for entry in self.icons.drain(..) {
+            gpu::delete_textures(&[entry.texture]);
+        }
         self.bytes = 0;
     }
 
     pub fn trim(&mut self) {
-        while self.entries.len() > 128 || self.bytes > 24 * 1024 * 1024 {
-            let Some(entry) = self.entries.pop_back() else {
+        while self.entries.len() + self.icons.len() > 128 || self.bytes > 24 * 1024 * 1024 {
+            if let Some(entry) = self.icons.pop_back() {
+                self.bytes -= icon_bytes(entry.size);
+                gpu::delete_textures(&[entry.texture]);
+            } else if let Some(entry) = self.entries.pop_back() {
+                self.bytes -= entry.image.bytes();
+                gpu::delete_textures(&[entry.image.texture]);
+            } else {
                 break;
-            };
-            self.bytes -= entry.image.bytes();
-            gpu::delete_textures(&[entry.image.texture]);
+            }
         }
     }
 }
@@ -175,5 +194,61 @@ impl TextPainter<'_, '_> {
             });
         }
         image
+    }
+
+    pub fn icon(&mut self, icon: Icon, size: f32) -> IconImage {
+        let px = size.round().max(1.0) as i32;
+        if let Some(index) = self
+            .cache
+            .icons
+            .iter()
+            .position(|entry| entry.icon == icon && entry.size == px)
+            && let Some(entry) = self.cache.icons.remove(index)
+        {
+            let image = IconImage {
+                texture: entry.texture,
+                size: px as f32,
+            };
+            self.cache.icons.push_front(entry);
+            return image;
+        }
+        if self.env.exception_check().unwrap_or(true) {
+            return IconImage {
+                texture: 0,
+                size: px as f32,
+            };
+        }
+        let texture = self
+            .env
+            .with_local_frame(8, |env| -> jni::errors::Result<u32> {
+                let path = env.new_string(icon.path())?;
+                let bitmap = env
+                    .call_method(
+                        self.rasterizer,
+                        "rasterizeIcon",
+                        "(Ljava/lang/String;FFI)Landroid/graphics/Bitmap;",
+                        &[
+                            (&path).into(),
+                            VIEW_BOX.into(),
+                            STROKE_WIDTH.into(),
+                            px.into(),
+                        ],
+                    )?
+                    .l()?;
+                Ok(gpu::upload_bitmap(env, &bitmap))
+            })
+            .unwrap_or(0);
+        if texture != 0 {
+            self.cache.bytes += icon_bytes(px);
+            self.cache.icons.push_front(IconEntry {
+                icon,
+                size: px,
+                texture,
+            });
+        }
+        IconImage {
+            texture,
+            size: px as f32,
+        }
     }
 }
