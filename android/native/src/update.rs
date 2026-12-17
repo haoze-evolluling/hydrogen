@@ -69,6 +69,9 @@ pub fn parse_latest(payload: &str, current: &str) -> ReleaseLookup {
     if tag.is_empty() {
         return ReleaseLookup::Failed("最新版本缺少版本号");
     }
+    if components(tag).is_none() {
+        return ReleaseLookup::Failed("最新版本号无效");
+    }
     if !is_newer(tag, current) {
         return ReleaseLookup::UpToDate;
     }
@@ -77,7 +80,7 @@ pub fn parse_latest(payload: &str, current: &str) -> ReleaseLookup {
     };
     let url = opt_string(asset, "browser_download_url");
     let url = url.trim();
-    if !url.starts_with("https://") && !url.starts_with("http://") {
+    if !url.starts_with("https://") {
         return ReleaseLookup::Failed("安装包下载地址无效");
     }
     ReleaseLookup::Available(UpdateInfo {
@@ -111,6 +114,10 @@ mod tests {
         ] {
             assert!(!is_newer(remote, current));
         }
+        assert!(components("latest").is_none());
+        assert!(components("0.2.x").is_none());
+        assert!(components("v").is_none());
+        assert!(components("0.2.0-beta").is_some());
     }
 
     #[test]
@@ -144,12 +151,20 @@ mod tests {
         for (payload, message) in [
             ("not json", "版本信息解析失败"),
             (r#"{"assets":[]}"#, "最新版本缺少版本号"),
+            (r#"{"tag_name":"latest"}"#, "最新版本号无效"),
+            (r#"{"tag_name":"0.2.x"}"#, "最新版本号无效"),
+            (r#"{"tag_name":"v"}"#, "最新版本号无效"),
             (
                 r#"{"tag_name":"v0.2.0","assets":[{"name":"readme.md"}]}"#,
                 "最新版本没有提供安装包",
             ),
             (
                 r#"{"tag_name":"v0.2.0","assets":[{"name":"x.apk","browser_download_url":" "}]}"#,
+                "安装包下载地址无效",
+            ),
+            (
+                r#"{"tag_name":"v0.2.0","assets":[{"name":"x.apk",
+                    "browser_download_url":"http://example.com/x.apk"}]}"#,
                 "安装包下载地址无效",
             ),
         ] {

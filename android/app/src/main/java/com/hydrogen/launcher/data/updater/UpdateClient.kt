@@ -78,8 +78,8 @@ internal object UpdateClient {
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File {
         val source = URL(url)
-        if (source.protocol != "http" && source.protocol != "https") {
-            throw IOException("下载地址必须使用 HTTP 或 HTTPS")
+        if (source.protocol != "https") {
+            throw IOException("下载地址必须使用 HTTPS")
         }
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("无法创建更新下载目录")
@@ -92,7 +92,7 @@ internal object UpdateClient {
         var connection: HttpURLConnection? = null
         try {
             val http = source.openConnection() as? HttpURLConnection
-                ?: throw IOException("下载地址必须使用 HTTP 或 HTTPS")
+                ?: throw IOException("下载地址必须使用 HTTPS")
             connection = http
             http.instanceFollowRedirects = true
             http.connectTimeout = CONNECT_TIMEOUT_MS
