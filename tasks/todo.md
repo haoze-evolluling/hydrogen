@@ -57,14 +57,14 @@
 **Description:** `TextPainter::fit` 与 `icon`（`text.rs:115-197`、`199-253`）在 Kotlin 侧 `rasterize`/`rasterizeIcon` 抛异常（如 `Bitmap.createBitmap` OOM）时用 `unwrap_or_default()`/`unwrap_or(0)` 吞掉错误，但 Java 异常留在 `JNIEnv`；之后每次调用都因 `exception_check()` 提前返回空图，`record_pages`/`record_home` 末尾的 `!env.exception_check()`（`scene/pages.rs:248,347`、`scene.rs:573`）让 `frame_record` 返回 `false`，`NativeBridge.frame` 返回 `-1` 时异常仍挂起，JVM 在渲染线程的 `drawFrame()` 抛出它，`Looper.loop()` 退出导致画面冻结。改为统一清理并记录异常后返回空图（不缓存失败结果），并删除三处让整帧失败的 `exception_check()` 判断。
 
 **Acceptance criteria:**
-- [ ] `fit`/`icon` 的每次 JNI 调用失败（包括入口检测到挂起异常）都会 `exception_clear` 并记录一次带操作名的日志，返回空图且不写入 `TextCache`
-- [ ] 渲染路径不再存在由 `exception_check()` 决定整帧失败的返回（`scene.rs`、`scene/pages.rs` 三处移除）；`NativeBridge.frame` 返回前 `JNIEnv` 无挂起异常
-- [ ] 一次栅格化失败后同一帧继续绘制其余内容，后续帧正常重试失败的文本/图标
+- [x] `fit`/`icon` 的每次 JNI 调用失败（包括入口检测到挂起异常）都会 `exception_clear` 并记录一次带操作名的日志，返回空图且不写入 `TextCache`
+- [x] 渲染路径不再存在由 `exception_check()` 决定整帧失败的返回（`scene.rs`、`scene/pages.rs` 三处移除）；`NativeBridge.frame` 返回前 `JNIEnv` 无挂起异常
+- [x] 一次栅格化失败后同一帧继续绘制其余内容，后续帧正常重试失败的文本/图标
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器正常浏览首页、应用库、设置面板无缺图回归；临时让 `TextRasterizer.rasterize` 抛 `OutOfMemoryError` 验证后还原，确认桌面卡住/退出不再发生
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器正常浏览首页、应用库、设置面板无缺图回归；临时让 `TextRasterizer.rasterize` 抛 `OutOfMemoryError` 验证后还原，确认桌面卡住/退出不再发生
 
 **Dependencies:** None（与 Task 2 同改 `scene.rs`，顺序执行）
 
@@ -77,10 +77,10 @@
 
 ## Checkpoint: Phase 1
 
-- [ ] `cargo fmt --check`、`cargo test --locked`、主机与 Android 目标 clippy 通过
-- [ ] `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64` 成功
-- [ ] `SurfaceLifecycleTest` 与全量 `connectedDebugAndroidTest` 通过
-- [ ] 模拟器息屏/亮屏、切走再返回桌面，桌面不退出、画面恢复
+- [x] `cargo fmt --check`、`cargo test --locked`、主机与 Android 目标 clippy 通过
+- [x] `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64` 成功
+- [x] `SurfaceLifecycleTest` 与全量 `connectedDebugAndroidTest` 通过
+- [x] 模拟器息屏/亮屏、切走再返回桌面，桌面不退出、画面恢复
 
 ## Phase 2: 更新流程、备份测试与文档（Should fix）
 

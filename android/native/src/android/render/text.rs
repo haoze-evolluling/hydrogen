@@ -108,6 +108,37 @@ pub struct TextPainter<'env, 'local> {
 }
 
 impl TextPainter<'_, '_> {
+    /// Clear any Java exception left pending by an earlier rasterization call.
+    /// Returns `Err` (after logging) when an exception was pending or could
+    /// not be checked, so the caller degrades to an empty image.
+    fn clear_failure(&mut self, operation: &str) -> Result<(), ()> {
+        match self.env.exception_check() {
+            Ok(false) => Ok(()),
+            Ok(true) => {
+                self.log_failure(operation, "pending Java exception at entry");
+                Err(())
+            }
+            Err(error) => {
+                self.log_failure(operation, &format!("exception check failed: {error}"));
+                Err(())
+            }
+        }
+    }
+
+    fn log_failure(&mut self, operation: &str, error: &str) {
+        let cleared = match self.env.exception_check() {
+            Ok(true) => self.env.exception_clear().map_or_else(
+                |error| format!("exception clear failed: {error}"),
+                |_| "cleared".to_owned(),
+            ),
+            Ok(false) => "no pending exception".to_owned(),
+            Err(error) => format!("exception check failed: {error}"),
+        };
+        gpu::log_error(&format!(
+            "text {operation} failed: {error} ({cleared}); skipping image"
+        ));
+    }
+
     pub fn get(&mut self, text: &str, style: TextStyle) -> TextImage {
         self.fit(text, style, self.max_width, 1)
     }
@@ -119,23 +150,29 @@ impl TextPainter<'_, '_> {
         if mode == TextMode::Panel && style.line_height <= 0.0 {
             style.line_height = PANEL_LINE_HEIGHT;
         }
-        let entries = &mut self.cache.entries;
-        if let Some(index) = entries.iter().position(|e| {
-            e.text == text
-                && e.style == style
-                && e.mode == mode
-                && e.scale == scale
-                && e.width == width
-                && e.lines == lines
-        }) && let Some(entry) = entries.remove(index)
         {
-            let image = entry.image;
-            entries.push_front(entry);
-            return image;
+            let entries = &mut self.cache.entries;
+            if let Some(index) = entries.iter().position(|e| {
+                e.text == text
+                    && e.style == style
+                    && e.mode == mode
+                    && e.scale == scale
+                    && e.width == width
+                    && e.lines == lines
+            }) && let Some(entry) = entries.remove(index)
+            {
+                let image = entry.image;
+                entries.push_front(entry);
+                return image;
+            }
         }
-        if text.is_empty() || self.env.exception_check().unwrap_or(true) {
+        if text.is_empty() {
             return TextImage::default();
         }
+        if self.clear_failure("rasterize").is_err() {
+            return TextImage::default();
+        }
+        let entries = &mut self.cache.entries;
         let result = self
             .env
             .with_local_frame(12, |env| -> jni::errors::Result<TextImage> {
@@ -180,7 +217,13 @@ impl TextPainter<'_, '_> {
                     pad: m[2] as f32,
                 })
             });
-        let image = result.unwrap_or_default();
+        let image = match result {
+            Ok(image) => image,
+            Err(error) => {
+                self.log_failure("rasterize", &error.to_string());
+                return TextImage::default();
+            }
+        };
         if image.texture != 0 {
             self.cache.bytes += image.bytes();
             entries.push_front(Entry {
@@ -212,13 +255,13 @@ impl TextPainter<'_, '_> {
             self.cache.icons.push_front(entry);
             return image;
         }
-        if self.env.exception_check().unwrap_or(true) {
+        if self.clear_failure("rasterizeIcon").is_err() {
             return IconImage {
                 texture: 0,
                 size: px as f32,
             };
         }
-        let texture = self
+        let texture = match self
             .env
             .with_local_frame(8, |env| -> jni::errors::Result<u32> {
                 let path = env.new_string(icon.path())?;
@@ -236,8 +279,16 @@ impl TextPainter<'_, '_> {
                     )?
                     .l()?;
                 Ok(gpu::upload_bitmap(env, &bitmap))
-            })
-            .unwrap_or(0);
+            }) {
+            Ok(texture) => texture,
+            Err(error) => {
+                self.log_failure("rasterizeIcon", &error.to_string());
+                return IconImage {
+                    texture: 0,
+                    size: px as f32,
+                };
+            }
+        };
         if texture != 0 {
             self.cache.bytes += icon_bytes(px);
             self.cache.icons.push_front(IconEntry {

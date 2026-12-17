@@ -570,7 +570,7 @@ impl Scene {
             );
         }
         self.ambient.upload();
-        !text.env.exception_check().unwrap_or(true)
+        true
     }
 
     pub fn frame(

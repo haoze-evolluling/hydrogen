@@ -245,7 +245,7 @@ impl Scene {
         }
         t.mode = TextMode::Default;
         self.dirty |= changed;
-        !t.env.exception_check().unwrap_or(true)
+        true
     }
 
     pub(super) fn record_pages(&mut self, t: &mut TextPainter<'_, '_>, now: Millis) -> bool {
@@ -344,7 +344,7 @@ impl Scene {
             b.upload();
         }
         t.mode = TextMode::Default;
-        !t.env.exception_check().unwrap_or(true)
+        true
     }
 
     pub(super) fn draw_pages(&self, viewport: Size) {

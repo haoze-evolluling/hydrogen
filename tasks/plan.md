@@ -26,14 +26,14 @@
 
 - [x] Task 1: 渲染线程独占 Surface 生命周期与 GPU 销毁
 - [x] Task 2: 表面暂时不可用只跳过本帧，不退出桌面
-- [ ] Task 3: 文字/图标栅格化失败不再挂起 Java 异常
+- [x] Task 3: 文字/图标栅格化失败不再挂起 Java 异常
 
 ### Checkpoint: Phase 1
 
-- [ ] `cargo fmt --check`、`cargo test --locked`、主机与 Android 目标 clippy 通过
-- [ ] `./gradlew.bat assembleDebug -PabiFilters=x86_64` 成功
-- [ ] `SurfaceLifecycleTest` 与全量 `connectedDebugAndroidTest` 通过
-- [ ] 模拟器息屏/亮屏、切走再返回桌面，桌面不退出、画面恢复
+- [x] `cargo fmt --check`、`cargo test --locked`、主机与 Android 目标 clippy 通过
+- [x] `./gradlew.bat assembleDebug -PabiFilters=x86_64` 成功
+- [x] `SurfaceLifecycleTest` 与全量 `connectedDebugAndroidTest` 通过
+- [x] 模拟器息屏/亮屏、切走再返回桌面，桌面不退出、画面恢复
 
 ### Phase 2: 更新流程、备份测试与文档（Should fix）
 
