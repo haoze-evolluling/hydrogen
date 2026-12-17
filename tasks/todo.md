@@ -205,13 +205,13 @@
 **Description:** `Batch::upload()`（`batch.rs:322`）是 GL 迁移遗留的空函数，在 `scene.rs:505,535,536,572` 与 `scene/pages.rs:344` 共 5 处调用。删除该函数与全部调用点。
 
 **Acceptance criteria:**
-- [ ] `Batch::upload` 定义与全部 5 处 `.upload()` 调用不再存在（`grep -rn "\.upload()" android/native/src/android/render` 无结果）
-- [ ] 渲染行为不变，设备测试通过
+- [x] `Batch::upload` 定义与全部 5 处 `.upload()` 调用不再存在（`grep -rn "\.upload()" android/native/src/android/render` 无结果）
+- [x] 渲染行为不变，设备测试通过
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 首页、应用库、面板显示与修改前一致
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 首页、应用库、面板显示与修改前一致
 
 **Dependencies:** None（Task 8 之后执行，避免同改 `scene.rs`）
 

@@ -502,7 +502,6 @@ impl Scene {
                 &alpha_stops(color::SCRIM, color::LIBRARY_SCRIM, library),
             );
         }
-        b.upload();
     }
 
     fn record_home(
@@ -532,8 +531,6 @@ impl Scene {
                 return false;
             }
         }
-        self.chrome.upload();
-        self.dock_contents.upload();
         self.ambient.clear();
         if self.ambient_alpha.value > 0.0 {
             // The emulator's host GL path drops the first run of this batch.
@@ -569,7 +566,6 @@ impl Scene {
                 },
             );
         }
-        self.ambient.upload();
         true
     }
 

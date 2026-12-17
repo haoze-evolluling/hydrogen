@@ -317,10 +317,6 @@ impl Batch {
         }
     }
 
-    /// Compatibility no-op: geometry stays in `vertices` until the frame is
-    /// recorded; there is no longer a GL buffer upload step.
-    pub fn upload(&mut self) {}
-
     pub fn draw(&self, view: Size, crop_texture: u32, crop_uv: Rect, shift_y: f32, opacity: f32) {
         crate::android::render::gpu::record_batch_current(
             self,

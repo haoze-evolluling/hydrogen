@@ -333,16 +333,6 @@ impl Scene {
                 return false;
             }
         }
-        for b in [
-            &mut self.page_chrome,
-            &mut self.grid_batch,
-            &mut self.overlay_batch,
-            &mut self.settings_content,
-            &mut self.picker_header,
-            &mut self.picker_batch,
-        ] {
-            b.upload();
-        }
         t.mode = TextMode::Default;
         true
     }
