@@ -189,14 +189,14 @@
 **Description:** 把 `tile.frag` 与 `panel.vert`（全屏三角形）改写为 WGSL；重写 `TilePainter::bake_face`：以 `TextureStore::create_target` 的纹理为 color attachment 开一个 render pass（Load Clear，Viewport 0..ww×hh），绑定 kind/size/motion/density/hasBack/hasFore/foreAt 的 uniform 与 back/fore 纹理，绘制三角形。`bake_shadow` 的 CPU 高斯积分不动，只把 R8+swizzle 上传改为 `Rgba8Unorm`（0,0,0,alpha）并在 batch 中正确相乘。缓存条件（baked_size/baked_lift/baked_lean）与 `Tile::release/forget_context` 保留。
 
 **Acceptance criteria:**
-- [ ] Library/Settings/App 三类磁贴的烘焙输出与 GLES 基线在阈值内一致（含 hasBack→hasFore 合成、label 字体图、圆角）
-- [ ] 动画中 lift/lean 变化会触发重烘焙，静止后不重复烘焙；阴影（含 offset/lift）正确
-- [ ] `tile.rs` 无 `gl::`/FBO/CreateFramebuffer 引用
+- [x] Library/Settings/App 三类磁贴的烘焙输出与 GLES 基线在阈值内一致（含 hasBack→hasFore 合成、label 字体图、圆角）
+- [x] 动画中 lift/lean 变化会触发重烘焙，静止后不重复烘焙；阴影（含 offset/lift）正确
+- [x] `tile.rs` 无 `gl::`/FBO/CreateFramebuffer 引用
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.TileBakeTest`
-- [ ] Build succeeds: `cd android/native; cargo clippy --all-targets`
-- [ ] Manual check: 对照参考帧的磁贴区域与焦点态差异
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.TileBakeTest`
+- [x] Build succeeds: `cd android/native; cargo clippy --all-targets`
+- [x] Manual check: 对照参考帧的磁贴区域与焦点态差异
 
 **Dependencies:** Task 7
 
@@ -213,14 +213,14 @@
 **Description:** 把 `glass-crop.frag`、`glass-blur.frag`、`glass-surface.frag` 改写为 WGSL（含 LIQUID_LENS 的两套变体），重写 `glass.rs` 的 Target（FBO → wgpu 纹理目标）与 `update`/`crop`/`blur_pass`：crop（采样 wallpaper + previousWallpaper、覆盖率/饱和度/对比度）、横纵两次 12-tap 高斯模糊、surface（tint/sheen/light/shade，sdk>=33 的折射透镜）。保留 `BlurKernel` 的 CPU 权重计算、reduction/sigma/尺寸上限、`last == p` 缓存与 `invalidate`；按 sdk 的档位降级规则（<31 只有 approximate；31-32 有 normal；>=33 有 lens）不变。全部 pass 在同一个 CommandEncoder 内顺序编码。
 
 **Acceptance criteria:**
-- [ ] 原 `NativeRendererTest.recreatingContextsRendersWithSupportedGlassTiers` 的三档判定完全成立（sdk<31 approximate==normal，sdk≥31 不同，sdk≥33 advanced 不同，approximate 柔化条纹）
-- [ ] sdk=24/32/33 × 六类画面的玻璃区域与基线阈值内一致（含折射、previousWallpaper 交叉淡入、焦点光斑）
-- [ ] 三次模糊 target 尺寸复用正确、无泄漏；`glass.rs` 无 gl/FBO 调用
+- [x] 原 `NativeRendererTest.recreatingContextsRendersWithSupportedGlassTiers` 的三档判定完全成立（sdk<31 approximate==normal，sdk≥31 不同，sdk≥33 advanced 不同，approximate 柔化条纹）
+- [x] sdk=24/32/33 × 六类画面的玻璃区域与基线阈值内一致（含折射、previousWallpaper 交叉淡入、焦点光斑）
+- [x] 三次模糊 target 尺寸复用正确、无泄漏；`glass.rs` 无 gl/FBO 调用
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.GlassTierParityTest`
-- [ ] Build succeeds: `cd android/native; cargo clippy --all-targets`
-- [ ] Manual check: 核对三档模糊截图差与 prev 交叉淡入
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.GlassTierParityTest`
+- [x] Build succeeds: `cd android/native; cargo clippy --all-targets`
+- [x] Manual check: 核对三档模糊截图差与 prev 交叉淡入
 
 **Dependencies:** Task 7
 
@@ -238,14 +238,14 @@
 **Description:** 把 `pages.rs` 的 `gl::Enable(SCISSOR_TEST)/gl::Scissor` 改为 wgpu `RenderPass::set_scissor_rect`（注意 GL 左下原点 → wgpu 左上，换算 `y = viewport.height - bottom`）。把目前隐式 GL 状态机的绘制顺序改成 `gpu::Frame` 的显式命令序列：background → chrome → dock_contents → page_chrome/grid（裁剪）→ overlay/settings → picker → ambient → 过渡层；确保 `draw_clipped`、`draw_grid`、`draw_card_transition`、`draw_dock_transition` 与同帧 glass 输出的采样关系在同一个 encoder 中按原顺序执行，`LoadOp::Load` 不丢之前画面。删除对应 gl 引用。
 
 **Acceptance criteria:**
-- [ ] 应用库上下滚动的裁剪边界像素与 GLES 一致，无越界绘制
-- [ ] overlay 快速设置/选项/选择器的 z-order 与过渡（dock/card/page slide）帧在阈值内一致
-- [ ] `pages.rs` 无 gl:: 调用，所有 pass 的 load/store 操作符合预期
+- [x] 应用库上下滚动的裁剪边界像素与 GLES 一致，无越界绘制
+- [x] overlay 快速设置/选项/选择器的 z-order 与过渡（dock/card/page slide）帧在阈值内一致
+- [x] `pages.rs` 无 gl:: 调用，所有 pass 的 load/store 操作符合预期
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.LibraryScrollTest`
-- [ ] Build succeeds: `cd android/native; cargo clippy --all-targets`
-- [ ] Manual check: 滚动边界和三个过渡中间帧对照
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.LibraryScrollTest`
+- [x] Build succeeds: `cd android/native; cargo clippy --all-targets`
+- [x] Manual check: 滚动边界和三个过渡中间帧对照
 
 **Dependencies:** Task 7, Task 9
 
@@ -262,14 +262,14 @@
 **Description:** 跟踪并替换所有仍经 `shader::upload_bitmap`/`texture_rgba` 的纹理创建：`text.rs`（TextCache 的 clear/trim/delete）、`grid.rs`（upload_cover）、`artwork.rs`、`render.rs`（surfaceCreated 的壁纸）。统一改走 `TextureStore`：texture 句柄类型保持 u32；`TextCache::clear/trim` 释放句柄并保留 128 项/24MB 的淘汰逻辑；确认 `Bitmap` stride 的 padding 处理。`NativeBridge` 的 JNI 签名先不变（由 Task 12 再改 surfaceCreated 的签名）。补文字/位图缓存的验证。
 
 **Acceptance criteria:**
-- [ ] 所有 `shader::texture_rgba`/`upload_bitmap` 的调用点不再有 GL 上传语义，改走 TextureStore 且返回值可被 Batch 采样
-- [ ] 文本缓存命中/淘汰/清空不泄漏；修改文本后画面与 GLES 基线一致
-- [ ] 封面、壁纸、图标 fore/back 上传在阈值内一致，无纹理泄漏
+- [x] 所有 `shader::texture_rgba`/`upload_bitmap` 的调用点不再有 GL 上传语义，改走 TextureStore 且返回值可被 Batch 采样
+- [x] 文本缓存命中/淘汰/清空不泄漏；修改文本后画面与 GLES 基线一致
+- [x] 封面、壁纸、图标 fore/back 上传在阈值内一致，无纹理泄漏
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.NativeRendererTest`
-- [ ] Build succeeds: `cd android/native; cargo test` 与 `cargo clippy --all-targets`
-- [ ] Manual check: 文本变化/字体缩放/RTL 的参考帧比对
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.NativeRendererTest`
+- [x] Build succeeds: `cd android/native; cargo test` 与 `cargo clippy --all-targets`
+- [x] Manual check: 文本变化/字体缩放/RTL 的参考帧比对
 
 **Dependencies:** Task 5
 
@@ -286,14 +286,14 @@
 **Description:** 重写 `LauncherView.kt`：继承 `SurfaceView` 并实现 `SurfaceHolder.Callback`，新建 `RenderThread`（带 Looper 的专用线程，`queueEvent` 队列、requestRender 语义、连续/按需 `renderMode` 及静态时钟切换、帧调度）。`surfaceCreated` → `NativeBridge.surfaceCreated(surface, width, height, sdk)`（Rust 用 JNI 的 Surface 取 ANativeWindow）；`surfaceChanged` → resize；`surfaceDestroyed` → 先停线程再销毁。保留所有现有公开属性/回调（snapshot、settings、blurMode、wallpaper、ambientSettings、defaultHint、firstFrame、onFirstFrame、onAction、onOption、route、showOptions、resumeInput、reloadWallpaper、resetHome、back、queueEvent、renderMode）。删除 `android.opengl` 和 `javax.microedition.khronos` import。
 
 **Acceptance criteria:**
-- [ ] MuMu 启动能显示首帧（`LauncherDevice.awaitCatalogue` 通过），输入、route、showOptions 等 API 与旧行为一致
-- [ ] `renderMode` 仍能在静态暗屏时钟时切到 WHEN_DIRTY、唤醒回到 CONTINUOUSLY（提供与 GLSurfaceView 常量等价的对外常量）
-- [ ] 主代码无 `GLSurfaceView`/EGL/GLES import；暂停→恢复 20 次稳定；无线程泄漏
+- [x] MuMu 启动能显示首帧（`LauncherDevice.awaitCatalogue` 通过），输入、route、showOptions 等 API 与旧行为一致
+- [x] `renderMode` 仍能在静态暗屏时钟时切到 WHEN_DIRTY、唤醒回到 CONTINUOUSLY（提供与 GLSurfaceView 常量等价的对外常量）
+- [x] 主代码无 `GLSurfaceView`/EGL/GLES import；暂停→恢复 20 次稳定；无线程泄漏
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.AmbientClockTest`
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 使用真实 MainActivity 走暂停/恢复、旋转、按来源键唤醒
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.AmbientClockTest`
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 使用真实 MainActivity 走暂停/恢复、旋转、按来源键唤醒
 
 **Dependencies:** Task 4, Task 11
 
@@ -310,14 +310,14 @@
 **Description:** 改 `Scene::init` 的入口契约：不再 `gl::GetString(VERSION)`/`MAJOR_VERSION` 判断，而是接收 `GpuContext` 是否可用的结果；保留「新上下文就丢弃旧 GPU 名并重建全部纹理/管线」的 reset 顺序（batch 置 default、grid.context_lost、tiles.clear、text cache 清空、wallpaper 重传、glass/tile painter 重建）。`MainActivity` 删除 `ActivityManager.deviceConfigurationInfo.reqGlEsVersion < 0x30000` 的 GLES 检查，改由 wgpu 初始化失败走既有 `renderFailed()`（可以加 `NativeBridge.gpuAvailable()` 前置探测）；`render.rs` 的 JNI 入口签名与返回保持一致（除 surfaceCreated）。处理尺寸变化与 adapter limits。
 
 **Acceptance criteria:**
-- [ ] 冷启动不再依赖 GLES 3.0 前置检查；无 wgpu 适配器时仍 Toast「无法启动桌面渲染」并 finish
-- [ ] 上下文重建后首帧正确（原 `recreatingContextsRendersWithSupportedGlassTiers` 场景），tile/text/glass 全量恢复，不残留旧句柄
-- [ ] 尺寸/密度变更、旋转、重入后首帧正确；`Scene::init` 不再引用 gl
+- [x] 冷启动不再依赖 GLES 3.0 前置检查；无 wgpu 适配器时仍 Toast「无法启动桌面渲染」并 finish
+- [x] 上下文重建后首帧正确（原 `recreatingContextsRendersWithSupportedGlassTiers` 场景），tile/text/glass 全量恢复，不残留旧句柄
+- [x] 尺寸/密度变更、旋转、重入后首帧正确；`Scene::init` 不再引用 gl
 
 **Verification:**
-- [ ] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.NativeRendererTest`
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=all`
-- [ ] Manual check: 模拟/真机冷启动、切后台再回、改分辨率
+- [x] Tests pass: `cd android; .\gradlew.bat connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hydrogen.launcher.render.NativeRendererTest`
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=all`
+- [x] Manual check: 模拟/真机冷启动、切后台再回、改分辨率
 
 **Dependencies:** Task 12, Task 9, Task 8
 
@@ -331,10 +331,10 @@
 
 ### Checkpoint: 画面子系统
 
-- [ ] Task 8-13 验收标准全部满足
-- [ ] 六类画面 × 三档模糊的参考帧比对通过
-- [ ] SurfaceView 宿主上首帧、滚动、面板、RTL、待机时钟可用
-- [ ] 暂停/恢复 20 次无崩溃、无纹理泄漏
+- [x] Task 8-13 验收标准全部满足
+- [x] 六类画面 × 三档模糊的参考帧比对通过
+- [x] SurfaceView 宿主上首帧、滚动、面板、RTL、待机时钟可用
+- [x] 暂停/恢复 20 次无崩溃、无纹理泄漏
 - [ ] Review with human before proceeding
 
 ## Phase 3: 测试、清理与验收

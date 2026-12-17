@@ -20,7 +20,7 @@ use chrome::ClockText;
 use home::Page;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
-use jni::sys::{jboolean, jfloat, jint, jlong, jobjectArray};
+use jni::sys::{jboolean, jbyteArray, jfloat, jint, jlong, jobjectArray};
 use scene::Scene;
 use std::cell::RefCell;
 use std::ptr::null_mut;
@@ -65,6 +65,83 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreated
         .unwrap_or(false)
         .into())
     })
+}
+
+/// Production surface path: a Java `Surface` becomes the wgpu swap chain.
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreatedSurface<'local>(
+    mut env: JNIEnv<'local>,
+    _: JObject<'local>,
+    surface: JObject<'local>,
+    width: jint,
+    height: jint,
+    sdk: jint,
+) -> jboolean {
+    call(&mut env, 0, |env| {
+        if !gpu::install_surface(env, &surface, width, height, sdk) {
+            return Ok(0);
+        }
+        Ok(with_render(|scene, text| {
+            *text = TextCache::default();
+            scene.reset_context(width, height)
+        }) as jboolean)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceChanged(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    width: jint,
+    height: jint,
+) -> jboolean {
+    call(&mut env, 0, |_| Ok(gpu::resize(width, height) as jboolean))
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceDestroyed(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+) {
+    call(&mut env, (), |_| {
+        gpu::shutdown();
+        Ok(())
+    });
+}
+
+/// Off-screen wgpu test entry: installs an off-screen runtime (no Surface).
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_createOffscreen(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    width: jint,
+    height: jint,
+    sdk: jint,
+) -> jboolean {
+    call(&mut env, 0, |_| {
+        Ok(gpu::install_offscreen(width, height, sdk) as jboolean)
+    })
+}
+
+/// Read back the off-screen target, top-left origin, same coordinate
+/// convention as the rest of the renderer (RGBA8, no padding).
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_readPixels(
+    mut env: JNIEnv<'_>,
+    _: JObject<'_>,
+    x: jint,
+    y: jint,
+    width: jint,
+    height: jint,
+) -> jbyteArray {
+    call(
+        &mut env,
+        std::ptr::null_mut(),
+        |env| match gpu::read_offscreen_pixels(x, y, width, height) {
+            Some(bytes) => Ok(env.byte_array_from_slice(&bytes)?.into_raw()),
+            None => Ok(std::ptr::null_mut()),
+        },
+    )
 }
 
 #[unsafe(no_mangle)]

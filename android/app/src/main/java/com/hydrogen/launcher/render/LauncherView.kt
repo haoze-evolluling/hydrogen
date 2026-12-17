@@ -6,12 +6,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.opengl.GLSurfaceView
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
@@ -20,18 +22,31 @@ import com.hydrogen.launcher.data.BlurMode
 import com.hydrogen.launcher.data.BuiltInWallpaper
 import java.util.Calendar
 import java.util.concurrent.ConcurrentLinkedQueue
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 internal data class WallpaperFrame(val id: String = BuiltInWallpaper.Coast.id, val preview: Bitmap? = null)
 internal data class AmbientSettings(val idleSeconds: Int = 75, val dark: Boolean = false)
 
+/**
+ * The launcher's rendering surface. A `SurfaceView` hosts the wgpu surface and
+ * [RenderThread] owns every renderer call (its Looper carries event queue,
+ * requestRender and continuous rendering modes and the surface lifecycle).
+ */
 internal class LauncherView(
     context: Context,
     private val onFailure: (LauncherView) -> Unit,
-) : GLSurfaceView(context) {
-    private val events = ConcurrentLinkedQueue<() -> Unit>()
+) : SurfaceView(context), SurfaceHolder.Callback {
+    companion object {
+        /** Same value as the retired GLSurfaceView.RENDERMODE_CONTINUOUSLY. */
+        const val RENDERMODE_CONTINUOUSLY = 1
+        /** Same value as the retired GLSurfaceView.RENDERMODE_WHEN_DIRTY. */
+        const val RENDERMODE_WHEN_DIRTY = 0
+    }
+
+    private val pendingEvents = ConcurrentLinkedQueue<() -> Unit>()
+    @Volatile private var renderThread: RenderThread? = null
+    private val frameScheduled = AtomicBoolean(false)
     private val artwork = ArtworkStore(context.applicationContext)
     private val renderer = SurfaceRenderer()
     private val accessibility = HomeAccessibility(this, ::accessibilityClick)
@@ -94,11 +109,20 @@ internal class LauncherView(
     var onAction: (HomeAction, Int, Int, NativeSnapshot) -> Unit = { _, _, _, _ -> }
     var onOption: (Int?) -> Unit = { resumeInput() }
 
+    @Volatile private var renderModeBacking = RENDERMODE_CONTINUOUSLY
+
+    /** The two modes of the retired GLSurfaceView, with the same values. */
+    var renderMode: Int
+        get() = renderModeBacking
+        set(value) {
+            if (renderModeBacking == value) return
+            renderModeBacking = value
+            if (value == RENDERMODE_CONTINUOUSLY) scheduleFrame(0L)
+        }
+
     init {
         isFocusableInTouchMode = true
-        setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 8, 0, 0)
-        setRenderer(renderer)
+        holder.addCallback(this)
     }
 
     override fun onAttachedToWindow() {
@@ -107,8 +131,84 @@ internal class LauncherView(
     }
 
     private fun enqueue(event: () -> Unit) {
-        events.add(event)
+        queueEvent(event)
         requestRender()
+    }
+
+    /** Queue an event onto the render thread (before it exists, kept pending). */
+    fun queueEvent(event: () -> Unit) {
+        val thread = renderThread
+        if (thread != null && renderer.isReady) thread.post { event() } else pendingEvents.add(event)
+    }
+
+    /** Schedule one frame on the render thread, coalescing duplicate requests. */
+    fun requestRender() {
+        scheduleFrame(0L)
+    }
+
+    private fun scheduleFrame(delayMs: Long) {
+        val thread = renderThread ?: return
+        if (!frameScheduled.compareAndSet(false, true)) return
+        thread.postDelayed({
+            frameScheduled.set(false)
+            renderer.drawFrame()
+        }, delayMs)
+    }
+
+    private fun startRenderThread() {
+        if (renderThread != null) return
+        val thread = RenderThread("HydrogenRenderThread")
+        renderThread = thread
+        thread.start()
+    }
+
+    private fun flushPendingEvents() {
+        val thread = renderThread ?: return
+        while (true) {
+            val event = pendingEvents.poll() ?: break
+            thread.post { event() }
+        }
+    }
+
+    private fun stopRenderThread() {
+        frameScheduled.set(false)
+        val thread = renderThread
+        renderThread = null
+        thread?.quit()
+        renderer.detach()
+        NativeBridge.surfaceDestroyed()
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        startRenderThread()
+        val frame = holder.surfaceFrame
+        val w = if (frame.width() > 0) frame.width() else width
+        val h = if (frame.height() > 0) frame.height() else height
+        val surface = holder.surface
+        renderThread?.post {
+            if (w > 0 && h > 0) {
+                renderer.attach(surface, w, h)
+                if (renderer.isReady) flushPendingEvents()
+            }
+        }
+        requestRender()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        val surface = holder.surface
+        renderThread?.post {
+            if (renderer.isReady) {
+                renderer.resize(width, height)
+            } else {
+                renderer.attach(surface, width, height)
+                if (renderer.isReady) flushPendingEvents()
+            }
+        }
+        requestRender()
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        stopRenderThread()
     }
 
     fun route(next: NativePage, landing: Int = -1) {
@@ -154,9 +254,8 @@ internal class LauncherView(
         enqueue { renderer.deliver(NativeBridge.reset(now)) }
     }
 
-    override fun onResume() {
+    fun onResume() {
         ++configVersion
-        super.onResume()
         val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -164,12 +263,12 @@ internal class LauncherView(
         ContextCompat.registerReceiver(context, clockEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         accessibilityManager.addAccessibilityStateChangeListener(accessibilityListener)
         resumeInput()
+        requestRender()
     }
 
-    override fun onPause() {
+    fun onPause() {
         accessibilityManager.removeAccessibilityStateChangeListener(accessibilityListener)
         context.unregisterReceiver(clockEvents)
-        super.onPause()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -235,8 +334,8 @@ internal class LauncherView(
         return true
     }
 
-    private inner class SurfaceRenderer : Renderer {
-        private var ready = false
+    private inner class SurfaceRenderer {
+        @Volatile private var ready = false
         private var width = 0
         private var height = 0
         private var uploaded: NativeSnapshot? = null
@@ -250,23 +349,51 @@ internal class LauncherView(
         private var lastAccessibleLayout = -1
         private var lastAccessibilityCheck = 0L
 
-        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        val isReady: Boolean get() = ready
+
+        /** Called on the render thread after `surfaceCreated` with a valid Surface. */
+        fun attach(surface: Surface, w: Int, h: Int) {
             uploaded = null
             uploadedOptions = null
             lastConfig = -1
             lastAccessibleLayout = -1
+            width = w
+            height = h
             ready = runCatching {
+                if (!NativeBridge.surfaceCreatedSurface(surface, w, h, Build.VERSION.SDK_INT)) {
+                    return@runCatching false
+                }
                 val current = wallpaper
                 val bitmap = checkNotNull(resolveWallpaper(current))
+                if (!NativeBridge.wallpaper(bitmap, false)) return@runCatching false
                 uploadedWallpaper = current
-                NativeBridge.surfaceCreated(bitmap, Build.VERSION.SDK_INT)
+                true
             }.onFailure { Log.e("HydrogenRender", "Cannot initialize the render surface", it) }.getOrDefault(false)
-            if (!ready) return fail()
+            if (!ready) return fail("surface attach")
             options?.let { uploadOptions(it, -1) }
             NativeBridge.page(page.ordinal, -1, SystemClock.uptimeMillis())
             settings?.let { NativeBridge.settings(it.strings.toTypedArray(), it.stage, it.progress) }
             val ambient = ambientSettings
             NativeBridge.ambient(ambient.idleSeconds, ambient.dark)
+            requestRender()
+        }
+
+        fun resize(w: Int, h: Int) {
+            if (!ready) return
+            if (w == width && h == height) return
+            width = w
+            height = h
+            if (!NativeBridge.surfaceChanged(w, h)) fail("surface resize")
+            requestRender()
+        }
+
+        fun detach() {
+            ready = false
+            uploaded = null
+            uploadedOptions = null
+            uploadedWallpaper = null
+            lastConfig = -1
+            lastAccessibleLayout = -1
         }
 
         fun invalidateClock() {
@@ -305,11 +432,6 @@ internal class LauncherView(
             uploadedOptions = value
         }
 
-        override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-            this.width = width
-            this.height = height
-        }
-
         fun uploadSnapshot(snapshot: NativeSnapshot) {
             if (snapshot === uploaded) return
             val old = uploaded
@@ -328,15 +450,15 @@ internal class LauncherView(
                 !uploadGridIfChanged(snapshot.library, old?.library, picker = false) ||
                 !uploadGridIfChanged(snapshot.choices, old?.choices, picker = true)
             ) {
-                fail()
+                fail("snapshot upload")
                 return
             }
             uploaded = snapshot
         }
 
-        override fun onDrawFrame(gl: GL10?) {
+        fun drawFrame() {
             if (!ready) return
-            // A new EGL context also needs the last snapshot if the catalogue hasn't changed.
+            // A recreated context also needs the last snapshot if the catalogue hasn't changed.
             if (uploaded == null) snapshot?.let(::uploadSnapshot)
             val config = configVersion
             val minute = System.currentTimeMillis() / 60000
@@ -349,44 +471,45 @@ internal class LauncherView(
                 lastMinute = minute
                 lastConfig = config
             }
-            while (ready) (events.poll() ?: break).invoke()
-            if (!ready) return
             val now = SystemClock.uptimeMillis()
             val result = NativeBridge.frame(rasterizer, width, height, resources.displayMetrics.density,
                 blurMode.nativeId, defaultHint, now)
-            if (result < 0) fail() else {
-                page = NativePage.entries[NativeBridge.currentPage()]
-                deliver(result)
-                val idle = result and NativeBridge.STATIC_CLOCK != 0
-                if (staticClock != idle) {
-                    staticClock = idle
-                    renderMode = if (idle) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
-                }
-                if (idle || now - lastAccessibilityCheck >= 120) {
-                    lastAccessibilityCheck = now
-                    if (accessibilityManager.isEnabled) {
-                        val version = NativeBridge.layoutVersion()
-                        if (version != lastAccessibleLayout) {
-                            val nodes = NativeBridge.accessibilityNodes().asList()
-                            post { accessibility.update(nodes) }
-                            lastAccessibleLayout = version
-                        }
-                    }
-                }
-                if (!reported && width > 0 && height > 0) {
-                    reported = true
-                    post {
-                        firstFrame = true
-                        onFirstFrame()
+            if (result < 0) {
+                fail("frame returned $result")
+                return
+            }
+            page = NativePage.entries[NativeBridge.currentPage()]
+            deliver(result)
+            val idle = result and NativeBridge.STATIC_CLOCK != 0
+            if (staticClock != idle) {
+                staticClock = idle
+                renderMode = if (idle) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+            }
+            if (idle || now - lastAccessibilityCheck >= 120) {
+                lastAccessibilityCheck = now
+                if (accessibilityManager.isEnabled) {
+                    val version = NativeBridge.layoutVersion()
+                    if (version != lastAccessibleLayout) {
+                        val nodes = NativeBridge.accessibilityNodes().asList()
+                        post { accessibility.update(nodes) }
+                        lastAccessibleLayout = version
                     }
                 }
             }
+            if (!reported && width > 0 && height > 0) {
+                reported = true
+                post {
+                    firstFrame = true
+                    onFirstFrame()
+                }
+            }
+            if (ready && renderMode == RENDERMODE_CONTINUOUSLY) scheduleFrame(16L)
         }
 
         fun deliver(result: Int) {
             ambient = result and (1 shl 24) != 0
             val action = HomeAction.entries[result and 0xff]
-            // These transitions are already complete on the GL thread. An acknowledgement
+            // These transitions are already complete on the render thread. An acknowledgement
             // from the main thread could cancel a new key press on the destination page.
             when (action) {
                 HomeAction.None, HomeAction.Library, HomeAction.Settings, HomeAction.Edit -> return
@@ -411,9 +534,9 @@ internal class LauncherView(
             }
         }
 
-        private fun fail() {
+        private fun fail(reason: String) {
             ready = false
-            Log.e("HydrogenRender", "Cannot draw the native launcher")
+            Log.e("HydrogenRender", "Cannot draw the native launcher: $reason")
             post { onFailure(this@LauncherView) }
         }
     }

@@ -2,8 +2,8 @@ use super::{
     anim::{Spring, Tween, fast_out_slow_in},
     batch::Batch,
     chrome::{Layout, contains},
+    gpu,
     home::{DOWN, LEFT, Millis, RIGHT, UP},
-    shader,
     text::TextPainter,
     tile::{Tile, TilePainter},
 };
@@ -33,12 +33,7 @@ pub fn upload_cover(env: &mut JNIEnv<'_>, path: &str) -> jni::errors::Result<u32
                 &[(&path).into()],
             )?
             .l()?;
-        let texture = shader::upload_bitmap(env, &bitmap);
-        if texture != 0 && !shader::check("upload custom cover") {
-            shader::delete_textures(&[texture]);
-            return Ok(0);
-        }
-        Ok(texture)
+        Ok(gpu::upload_bitmap(env, &bitmap))
     })
 }
 
@@ -104,7 +99,7 @@ impl GridItem {
                 return true;
             };
             if *texture == 0 {
-                *texture = shader::upload_bitmap(env, bitmap);
+                *texture = gpu::upload_bitmap(env, bitmap);
             }
             *texture != 0
         };

@@ -1,6 +1,4 @@
-use super::{gl, shader};
 use crate::geometry::{Edge, Point, Rect, Size};
-use std::{mem, ptr};
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -85,86 +83,18 @@ struct Vertex {
 struct Run {
     texture: u32,
     first: i32,
-    count: i32,
 }
 
-/// Painter-ordered triangles. Adjacent draws using one texture share a GL draw call.
+/// Painter-ordered triangles. Adjacent draws using one texture share one draw
+/// call. Pure CPU geometry: the wgpu command list is produced from snapshots
+/// by `gpu::batch::record_batch`.
 #[derive(Default)]
 pub struct Batch {
-    program: u32,
-    vao: u32,
-    buffer: u32,
-    has_storage: bool,
-    white: u32,
-    viewport: i32,
-    crop: i32,
-    shift_y: i32,
-    opacity: i32,
-    clip_rect: i32,
-    clip_radius: i32,
     vertices: Vec<Vertex>,
     runs: Vec<Run>,
 }
 
 impl Batch {
-    pub fn init(&mut self, shared: Option<&Batch>) -> bool {
-        let (program, white) = if let Some(shared) = shared {
-            (shared.program, shared.white)
-        } else {
-            let Some(program) = shader::program(
-                "2D batch",
-                include_str!("shaders/batch.vert"),
-                include_str!("shaders/batch.frag"),
-                "",
-            ) else {
-                return false;
-            };
-            (
-                program,
-                shader::texture_rgba(
-                    Size {
-                        width: 1,
-                        height: 1,
-                    },
-                    4,
-                    &[255; 4],
-                ),
-            )
-        };
-        self.program = program;
-        self.white = white;
-        self.viewport = shader::uniform(program, c"viewport");
-        self.crop = shader::uniform(program, c"crop");
-        self.shift_y = shader::uniform(program, c"shiftY");
-        self.opacity = shader::uniform(program, c"opacity");
-        self.clip_rect = shader::uniform(program, c"clipRect");
-        self.clip_radius = shader::uniform(program, c"clipRadius");
-        unsafe {
-            gl::GenVertexArrays(1, &mut self.vao);
-            gl::GenBuffers(1, &mut self.buffer);
-            gl::BindVertexArray(self.vao);
-            gl::BindBuffer(gl::ARRAY_BUFFER, self.buffer);
-            let stride = mem::size_of::<Vertex>() as i32;
-            for (i, size, offset) in [
-                (0, 2, mem::offset_of!(Vertex, pos)),
-                (1, 2, mem::offset_of!(Vertex, uv)),
-                (2, 4, mem::offset_of!(Vertex, color)),
-            ] {
-                gl::VertexAttribPointer(
-                    i,
-                    size,
-                    gl::FLOAT,
-                    gl::FALSE,
-                    stride,
-                    ptr::without_provenance(offset),
-                );
-                gl::EnableVertexAttribArray(i);
-            }
-            gl::BindVertexArray(0);
-        }
-        shader::check("initialize 2D batch")
-    }
-
     pub fn clear(&mut self) {
         self.vertices.clear();
         self.runs.clear();
@@ -174,19 +104,13 @@ impl Batch {
     }
 
     fn use_texture(&mut self, texture: u32) {
-        let texture = if texture == 0 { self.white } else { texture };
         let first = self.vertices.len() as i32;
-        if let Some(last) = self.runs.last_mut() {
-            if last.texture == texture {
-                return;
-            }
-            last.count = first - last.first;
+        if let Some(last) = self.runs.last()
+            && last.texture == texture
+        {
+            return;
         }
-        self.runs.push(Run {
-            texture,
-            first,
-            count: 0,
-        });
+        self.runs.push(Run { texture, first });
     }
 
     fn quad(&mut self, a: Vertex, b: Vertex, c: Vertex, d: Vertex) {
@@ -372,32 +296,25 @@ impl Batch {
         }
     }
 
-    pub fn upload(&mut self) {
-        if let Some(last) = self.runs.last_mut() {
-            last.count = self.vertices.len() as i32 - last.first;
-        }
-        if self.vertices.is_empty() && !self.has_storage {
-            return;
-        }
-        self.has_storage = !self.vertices.is_empty();
-        unsafe {
-            gl::BindBuffer(gl::ARRAY_BUFFER, self.buffer);
-            gl::BufferData(
-                gl::ARRAY_BUFFER,
-                mem::size_of_val(self.vertices.as_slice()) as isize,
-                self.vertices.as_ptr().cast(),
-                gl::STATIC_DRAW,
-            );
-        }
-        self.vertices.clear();
-    }
+    /// Compatibility no-op: geometry stays in `vertices` until the frame is
+    /// recorded; there is no longer a GL buffer upload step.
+    pub fn upload(&mut self) {}
 
     pub fn draw(&self, view: Size, crop_texture: u32, crop_uv: Rect, shift_y: f32, opacity: f32) {
-        self.draw_inner(view, crop_texture, crop_uv, shift_y, opacity, None);
+        crate::android::render::gpu::record_batch_current(
+            self,
+            view,
+            crop_texture,
+            crop_uv,
+            shift_y,
+            opacity,
+            None,
+        );
     }
 
     pub fn draw_clipped(&self, view: Size, bounds: Rect, radius: f32, opacity: f32) {
-        self.draw_inner(
+        crate::android::render::gpu::record_batch_current(
+            self,
             view,
             0,
             Rect::default(),
@@ -405,44 +322,6 @@ impl Batch {
             opacity,
             Some((bounds, radius)),
         );
-    }
-
-    fn draw_inner(
-        &self,
-        view: Size,
-        crop_texture: u32,
-        crop_uv: Rect,
-        shift_y: f32,
-        opacity: f32,
-        clip: Option<(Rect, f32)>,
-    ) {
-        if opacity <= 0.0 || self.runs.is_empty() {
-            return;
-        }
-        unsafe {
-            gl::Viewport(0, 0, view.width, view.height);
-            gl::Enable(gl::BLEND);
-            gl::BlendFunc(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
-            gl::UseProgram(self.program);
-            gl::Uniform2f(self.viewport, view.width as f32, view.height as f32);
-            gl::Uniform1f(self.shift_y, shift_y);
-            gl::Uniform1f(self.opacity, opacity);
-            let (rect, radius) = clip.unwrap_or((Rect::default(), -1.0));
-            gl::Uniform4f(self.clip_rect, rect.x, rect.y, rect.w, rect.h);
-            gl::Uniform1f(self.clip_radius, radius);
-            gl::BindVertexArray(self.vao);
-            for run in &self.runs {
-                let uv = if run.texture == crop_texture {
-                    crop_uv
-                } else {
-                    Rect::new(0.0, 0.0, 1.0, 1.0)
-                };
-                gl::Uniform4f(self.crop, uv.x, uv.y, uv.w, uv.h);
-                gl::BindTexture(gl::TEXTURE_2D, run.texture);
-                gl::DrawArrays(gl::TRIANGLES, run.first, run.count);
-            }
-            gl::BindVertexArray(0);
-        }
     }
 }
 
@@ -468,12 +347,16 @@ impl Batch {
             .iter()
             .enumerate()
             .map(|(index, run)| {
-                let count = if index + 1 == self.runs.len() && run.count == 0 {
-                    total - run.first
+                let end = if index + 1 == self.runs.len() {
+                    total
                 } else {
-                    run.count
+                    self.runs[index + 1].first
                 };
-                (run.texture, run.first.max(0) as u32, count.max(0) as u32)
+                (
+                    run.texture,
+                    run.first.max(0) as u32,
+                    (end - run.first).max(0) as u32,
+                )
             })
             .collect()
     }

@@ -1,11 +1,9 @@
 package com.hydrogen.launcher
 
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ConfigurationInfo
 import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
@@ -55,12 +53,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
-        val config = getSystemService(ActivityManager::class.java).deviceConfigurationInfo
-        if (config.reqGlEsVersion != ConfigurationInfo.GL_ES_VERSION_UNDEFINED && config.reqGlEsVersion < 0x30000) {
-            Log.e("HydrogenRender", "GLES 3.0 required, device reports ${config.glEsVersion}")
-            renderFailed()
-            return
-        }
 
         val view = LauncherView(this) { failed ->
             if (launcher?.view === failed) renderFailed()

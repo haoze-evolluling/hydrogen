@@ -6,18 +6,12 @@ import android.content.Intent
 import android.content.res.Configuration
 import com.hydrogen.launcher.data.AppItem
 import com.hydrogen.launcher.data.BlurMode
-import android.opengl.EGL14
-import android.opengl.EGLConfig
-import android.opengl.EGLExt
-import android.opengl.GLES30
 import android.view.KeyEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
-import java.nio.ByteBuffer
 
 class NativeRendererTest {
     private val width = 480
@@ -97,9 +91,8 @@ class NativeRendererTest {
     }
 
     private fun pixels(x: Int, y: Int, w: Int, h: Int, viewHeight: Int = height): List<Int> {
-        val data = ByteBuffer.allocateDirect(w * h * 4)
-        GLES30.glReadPixels(x, viewHeight - y - h, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, data)
-        return List(w * h) { data.get(it * 4).toInt() and 255 }
+        val data = checkNotNull(NativeBridge.readPixels(x, y, w, h))
+        return List(w * h) { data[it * 4].toInt() and 255 }
     }
 
     @Test
@@ -173,9 +166,8 @@ class NativeRendererTest {
                     assertTrue(it >= 0)
                 }
                 fun pixel(x: Int, y: Int): List<Int> {
-                    val data = ByteBuffer.allocateDirect(4)
-                    GLES30.glReadPixels(x, height - 1 - y, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, data)
-                    return List(3) { data.get(it).toInt() and 255 }
+                    val data = checkNotNull(NativeBridge.readPixels(x, y, 1, 1))
+                    return List(3) { data[it].toInt() and 255 }
                 }
                 val before = pixel(240, 225)
                 assertTrue(before[0] > before[2])
@@ -465,52 +457,26 @@ class NativeRendererTest {
         }
     }
 
-    // Recreate the EGL context on the same thread, as after GLSurfaceView.onPause().
+    // Recreate the wgpu off-screen context on the same thread (context-rebuild path).
     private fun withRenderer(
         wallpaper: Bitmap, sdk: Int = 33, w: Int = width, h: Int = height,
         exercise: (TextRasterizer) -> Unit,
     ) {
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        check(EGL14.eglInitialize(display, null, 0, null, 0))
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val count = IntArray(1)
-        val attributes = intArrayOf(
-            EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
-            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
-            EGL14.EGL_NONE,
-        )
+        assertTrue(NativeBridge.createOffscreen(w, h, sdk))
         try {
-            check(EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0))
-            assumeTrue("GLES 3 pbuffer unavailable", count[0] > 0)
-            val context = EGL14.eglCreateContext(
-                display, configs[0], EGL14.EGL_NO_CONTEXT,
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
-            )
-            val surface = EGL14.eglCreatePbufferSurface(
-                display, configs[0], intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, h, EGL14.EGL_NONE), 0,
-            )
-            try {
-                check(EGL14.eglMakeCurrent(display, surface, surface, context))
-                assertTrue(NativeBridge.surfaceCreated(wallpaper, sdk))
-                NativeBridge.ambient(75, false)
-                val text = TextRasterizer(InstrumentationRegistry.getInstrumentation().targetContext.resources)
-                assertTrue(NativeBridge.dock(Array(4) { NativeTile(DockEntry.Library) }))
-                NativeBridge.page(NativePage.Home.ordinal, 0, 0)
-                NativeBridge.reset(0)
-                NativeBridge.clock(14, "下午", "2:12", "12月9日 星期三", "下午 2:12")
-                for (now in longArrayOf(0, 2000)) {
-                    assertTrue(NativeBridge.frame(text, w, h, 1f, blur, false, now) >= 0)
-                }
-                exercise(text)
-                assertEquals(GLES30.GL_NO_ERROR, GLES30.glGetError())
-            } finally {
-                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                EGL14.eglDestroySurface(display, surface)
-                EGL14.eglDestroyContext(display, context)
+            assertTrue(NativeBridge.surfaceCreated(wallpaper, sdk))
+            NativeBridge.ambient(75, false)
+            val text = TextRasterizer(InstrumentationRegistry.getInstrumentation().targetContext.resources)
+            assertTrue(NativeBridge.dock(Array(4) { NativeTile(DockEntry.Library) }))
+            NativeBridge.page(NativePage.Home.ordinal, 0, 0)
+            NativeBridge.reset(0)
+            NativeBridge.clock(14, "下午", "2:12", "12月9日 星期三", "下午 2:12")
+            for (now in longArrayOf(0, 2000)) {
+                assertTrue(NativeBridge.frame(text, w, h, 1f, blur, false, now) >= 0)
             }
+            exercise(text)
         } finally {
-            EGL14.eglTerminate(display)
+            NativeBridge.surfaceDestroyed()
         }
     }
 }

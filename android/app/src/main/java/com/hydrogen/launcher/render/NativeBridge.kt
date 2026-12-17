@@ -1,6 +1,7 @@
 package com.hydrogen.launcher.render
 
 import android.graphics.Bitmap
+import android.view.Surface
 import androidx.annotation.Keep
 import com.hydrogen.launcher.data.ArtworkStore
 
@@ -45,7 +46,7 @@ internal class NativeTile(entry: DockEntry) {
     }
 }
 
-/** All entry points run on the GLSurfaceView's GL thread. */
+/** All entry points run on the LauncherView's dedicated render thread. */
 @Keep
 internal object NativeBridge {
     init { System.loadLibrary("hydrogen") }
@@ -53,6 +54,11 @@ internal object NativeBridge {
     const val STATIC_CLOCK = 1 shl 28
 
     external fun surfaceCreated(wallpaper: Bitmap, sdk: Int): Boolean
+    external fun surfaceCreatedSurface(surface: Surface, width: Int, height: Int, sdk: Int): Boolean
+    external fun surfaceChanged(width: Int, height: Int): Boolean
+    external fun surfaceDestroyed()
+    external fun createOffscreen(width: Int, height: Int, sdk: Int): Boolean
+    external fun readPixels(x: Int, y: Int, width: Int, height: Int): ByteArray?
     external fun wallpaper(wallpaper: Bitmap, crossfade: Boolean): Boolean
     external fun ambient(seconds: Int, dark: Boolean)
     external fun options(title: String, labels: Array<String>, details: Array<String>, enabled: BooleanArray,

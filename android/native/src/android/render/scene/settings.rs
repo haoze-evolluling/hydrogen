@@ -3,9 +3,9 @@ use crate::android::render::{
     anim::{ContainerTransition, container_bounds, lerp},
     batch::Color,
     chrome::contains,
+    gpu,
     home::{Millis, Page},
     panels::{CardSurface, OptionsPanel, SETTINGS_COUNT, draw_panel},
-    shader,
     text::TextPainter,
 };
 use crate::android::theme::{color, effects::glass, layout::panel};
@@ -171,7 +171,7 @@ impl Scene {
                 self.settings_scroll.clear();
             }
         }
-        shader::delete_textures(&[previous.cover]);
+        gpu::delete_textures(&[previous.cover]);
         self.dirty = true;
     }
 

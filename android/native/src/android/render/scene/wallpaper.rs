@@ -1,6 +1,6 @@
 use super::Scene;
 use crate::android::render::{
-    anim::ContainerTransition, batch::Color, glass::WallpaperSample, home::Millis, shader,
+    anim::ContainerTransition, batch::Color, glass::WallpaperSample, gpu, home::Millis,
 };
 use crate::geometry::{Rect, Size, wallpaper_region_uv};
 
@@ -15,7 +15,7 @@ pub(super) struct WallpaperTransition {
 impl Scene {
     pub(super) fn replace_wallpaper(&mut self, texture: u32, image: Size, crossfade: bool) {
         if let Some(previous) = self.wallpaper_transition.take() {
-            shader::delete_textures(&[previous.texture]);
+            gpu::delete_textures(&[previous.texture]);
         }
         if crossfade && self.wallpaper != 0 {
             self.wallpaper_transition = Some(WallpaperTransition {
@@ -26,7 +26,7 @@ impl Scene {
                 opacity: 1.0,
             });
         } else {
-            shader::delete_textures(&[self.wallpaper]);
+            gpu::delete_textures(&[self.wallpaper]);
         }
         self.wallpaper = texture;
         self.image = image;
@@ -45,7 +45,7 @@ impl Scene {
             previous.opacity = 1.0 - previous.clock.progress(now);
             self.dirty = true;
             if previous.opacity == 0.0 {
-                shader::delete_textures(&[previous.texture]);
+                gpu::delete_textures(&[previous.texture]);
                 self.wallpaper_transition = None;
             }
         }

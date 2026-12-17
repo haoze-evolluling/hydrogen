@@ -1,8 +1,8 @@
 use super::super::{Result, call, string, string_at, text_field};
 use super::{
+    gpu,
     grid::{GridItem, upload_cover},
     panels::{OptionRow, SettingsData},
-    shader,
     tile::{Tile, TileKind},
     with_scene,
 };
@@ -50,8 +50,8 @@ fn dock_tile(env: &mut JNIEnv<'_>, entry: &JObject<'_>) -> Result<Option<Tile>> 
     let fore = bitmap(env, entry, "fore")?;
     tile.back = upload_cover(env, &cover)?;
     if tile.back == 0 {
-        tile.back = shader::upload_bitmap(env, &back);
-        tile.fore = shader::upload_bitmap(env, &fore);
+        tile.back = gpu::upload_bitmap(env, &back);
+        tile.fore = gpu::upload_bitmap(env, &fore);
         if (!back.is_null() && tile.back == 0) || (!fore.is_null() && tile.fore == 0) {
             tile.release();
             return Ok(None);
@@ -83,12 +83,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_dock(
                     return result.map(|_| 0);
                 }
             }
-        }
-        if !shader::check("upload Dock artwork") {
-            for tile in &mut tiles {
-                tile.release();
-            }
-            return Ok(0);
         }
         with_scene(|scene| scene.set_tiles(tiles));
         Ok(1)
@@ -217,7 +211,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_options(
         panel.wallpaper_preview = wallpaper_preview != 0;
         panel.settings_depth = settings_depth.max(0) as usize;
         panel.rows = rows;
-        panel.cover = shader::upload_bitmap(env, &cover);
+        panel.cover = gpu::upload_bitmap(env, &cover);
         with_scene(|scene| {
             scene.load_options(panel, landing, replace != 0);
         });

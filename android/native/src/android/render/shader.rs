@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use super::gl;
 use crate::geometry::Size;
 use jni::JNIEnv;

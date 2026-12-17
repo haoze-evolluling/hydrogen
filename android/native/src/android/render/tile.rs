@@ -1,17 +1,17 @@
 use super::{
     anim::Spring,
     batch::{Batch, Color, alpha_stops, sample},
-    gl, shader,
+    gpu::{self, TileBakeDraw, TileUniform},
     text::TextPainter,
 };
 use crate::android::theme::{
     color,
     effects::tile as spec,
-    layout::{CONTINUOUS_CORNER, TILE_RADIUS_RATIO, top_bar as top},
+    layout::{CONTINUOUS_CORNER, TILE_RADIUS_RATIO},
     motion, typography,
 };
 use crate::geometry::{Point, Rect, Size, smooth_rect};
-use std::{f32::consts::SQRT_2, ptr};
+use std::f32::consts::SQRT_2;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TileKind {
@@ -97,7 +97,7 @@ impl Tile {
     }
 
     pub fn release(&mut self) {
-        shader::delete_textures(&[self.back, self.fore, self.face]);
+        gpu::delete_textures(&[self.back, self.fore, self.face]);
         self.forget_context();
     }
 
@@ -118,111 +118,17 @@ impl Tile {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-pub struct TileProgram {
-    id: u32,
-    kind: i32,
-    size: i32,
-    motion: i32,
-    density: i32,
-    has_back: i32,
-    has_fore: i32,
-    fore_at: i32,
-}
-
 #[derive(Default)]
 pub struct TilePainter {
-    program: TileProgram,
-    framebuffer: u32,
     shadow: u32,
     shadow_size: Size,
     shadow_density: f32,
     shadow_pad: i32,
 }
 
-fn tile_defines() -> String {
-    let mut defines = shader::style_defines(
-        &[
-            ("GLYPH_SIZE_RATIO", spec::GLYPH_SIZE_RATIO),
-            ("SLIDER_KNOB_ALPHA", spec::SLIDER_KNOB_ALPHA),
-            ("LIBRARY_CELL_ALPHA", spec::LIBRARY_CELL_ALPHA),
-            ("LIBRARY_CELL_SIZE", spec::LIBRARY_CELL_SIZE),
-            ("LIBRARY_CELL_STRIDE", spec::LIBRARY_CELL_STRIDE),
-            ("LIBRARY_CELL_RADIUS", spec::LIBRARY_CELL_RADIUS),
-            ("GLOW_ALPHA", spec::GLOW_ALPHA),
-            ("GLOW_LIFT", spec::GLOW_LIFT),
-            ("TOP_LIGHT_ALPHA", spec::TOP_LIGHT_ALPHA),
-            ("TOP_LIGHT_STOP", spec::TOP_LIGHT_STOP),
-            ("SHADE_ALPHA", spec::SHADE_ALPHA),
-            ("GLINT_ALPHA", spec::GLINT_ALPHA),
-            ("GLINT_RADIUS", spec::GLINT_RADIUS),
-            ("GLINT_ORIGIN_X", spec::GLINT_ORIGIN_X),
-            ("GLINT_ORIGIN_Y", spec::GLINT_ORIGIN_Y),
-            ("GLINT_LEAN", spec::GLINT_LEAN),
-            ("SWEEP_ALPHA", spec::SWEEP_ALPHA),
-            ("SWEEP_SPAN", spec::SWEEP_SPAN),
-            ("SWEEP_TRAVEL", spec::SWEEP_TRAVEL),
-            ("TILE_LEAN_REFERENCE", motion::TILE_LEAN_REFERENCE),
-            ("TILE_BACKGROUND_ZOOM", motion::TILE_BACKGROUND_ZOOM),
-            ("TILE_GLYPH_SHIFT_DP", motion::TILE_GLYPH_SHIFT_DP),
-            ("TILE_GLYPH_ZOOM", motion::TILE_GLYPH_ZOOM),
-            ("TILE_LOGO_LEAN", motion::TILE_LOGO_LEAN),
-            ("TILE_LOGO_SHIFT", motion::TILE_LOGO_SHIFT),
-            ("TILE_LOGO_ZOOM", motion::TILE_LOGO_ZOOM),
-            ("SLIDER_RAIL_RADIUS", top::SLIDER_RAIL_RADIUS),
-            ("SLIDER_KNOB_RADIUS", top::SLIDER_KNOB_RADIUS),
-            ("SLIDER_RAIL_ALPHA", color::SLIDER_RAIL_ALPHA),
-            ("SLIDER_RAIL_CENTER_INSET", top::SLIDER_RAIL_CENTER_INSET),
-        ],
-        &[
-            ("LIBRARY_START", color::LIBRARY_TILE[0]),
-            ("LIBRARY_END", color::LIBRARY_TILE[1]),
-            ("SETTINGS_START", color::SETTINGS_TILE[0]),
-            ("SETTINGS_END", color::SETTINGS_TILE[1]),
-            ("FALLBACK_START", color::FALLBACK_TILE[0]),
-            ("FALLBACK_END", color::FALLBACK_TILE[1]),
-            ("TILE_ACCENT", color::ACCENT),
-            ("TILE_HIGHLIGHT", color::WHITE),
-        ],
-    );
-    let [(x0, y0), (x1, y1), (x2, y2)] = top::SETTINGS_SLIDERS;
-    defines.push_str(&format!("#define SLIDER_X vec3({x0:?}, {x1:?}, {x2:?})\n#define SLIDER_Y vec3({y0:?}, {y1:?}, {y2:?})\n"));
-    defines
-}
-
-impl TileProgram {
-    pub fn create() -> Option<Self> {
-        let id = shader::program(
-            "Dock tile",
-            shader::PANEL_VERTEX,
-            include_str!("shaders/tile.frag"),
-            &tile_defines(),
-        )?;
-        unsafe {
-            gl::UseProgram(id);
-            gl::Uniform1i(shader::uniform(id, c"fore"), 1);
-        }
-        Some(Self {
-            id,
-            kind: shader::uniform(id, c"kind"),
-            size: shader::uniform(id, c"size"),
-            motion: shader::uniform(id, c"motion"),
-            density: shader::uniform(id, c"density"),
-            has_back: shader::uniform(id, c"hasBack"),
-            has_fore: shader::uniform(id, c"hasFore"),
-            fore_at: shader::uniform(id, c"foreAt"),
-        })
-    }
-}
-
 impl TilePainter {
-    pub fn new(program: TileProgram) -> Self {
-        let mut painter = Self {
-            program,
-            ..Self::default()
-        };
-        unsafe { gl::GenFramebuffers(1, &mut painter.framebuffer) };
-        painter
+    pub fn new() -> Self {
+        Self::default()
     }
 
     fn bake_face(
@@ -248,61 +154,55 @@ impl TilePainter {
             at.x = 0.5 - at.w / 2.0;
             at.y = 0.5 - at.h / 2.0;
         }
-        if tile.face == 0 {
-            tile.face = shader::new_texture();
-        }
         let (ww, hh) = (
             (w * motion::TILE_FOCUS_SCALE).ceil() as i32,
             (h * motion::TILE_FOCUS_SCALE).ceil() as i32,
         );
-        unsafe {
-            gl::BindTexture(gl::TEXTURE_2D, tile.face);
-            if tile.baked_size != size {
-                gl::TexImage2D(
-                    gl::TEXTURE_2D,
-                    0,
-                    gl::RGBA8 as i32,
-                    ww,
-                    hh,
-                    0,
-                    gl::RGBA,
-                    gl::UNSIGNED_BYTE,
-                    ptr::null(),
-                );
+        if tile.face == 0 || tile.baked_size != size {
+            let created = gpu::with_runtime(|runtime| {
+                let result = runtime.textures.create_target(Size {
+                    width: ww,
+                    height: hh,
+                });
+                if result.is_ok() && tile.face != 0 {
+                    runtime.textures.delete(&[tile.face]);
+                }
+                result
+            });
+            match created {
+                Some(Ok(handle)) => tile.face = handle,
+                _ => return false,
             }
-            gl::BindFramebuffer(gl::FRAMEBUFFER, self.framebuffer);
-            gl::FramebufferTexture2D(
-                gl::FRAMEBUFFER,
-                gl::COLOR_ATTACHMENT0,
-                gl::TEXTURE_2D,
-                tile.face,
-                0,
-            );
-            if gl::CheckFramebufferStatus(gl::FRAMEBUFFER) != gl::FRAMEBUFFER_COMPLETE {
-                gl::BindFramebuffer(gl::FRAMEBUFFER, 0);
-                return false;
-            }
-            gl::Viewport(0, 0, ww, hh);
-            gl::Disable(gl::BLEND);
-            gl::UseProgram(self.program.id);
-            gl::Uniform1i(self.program.kind, tile.kind as i32);
-            gl::Uniform2f(self.program.size, w, h);
-            gl::Uniform2f(self.program.motion, tile.lift.value, tile.lean.value);
-            gl::Uniform1f(self.program.density, density);
-            gl::Uniform1i(self.program.has_back, (tile.back != 0).into());
-            gl::Uniform1i(self.program.has_fore, (fore != 0).into());
-            gl::Uniform4f(self.program.fore_at, at.x, at.y, at.w, at.h);
-            gl::BindTexture(gl::TEXTURE_2D, tile.back);
-            gl::ActiveTexture(gl::TEXTURE1);
-            gl::BindTexture(gl::TEXTURE_2D, fore);
-            gl::DrawArrays(gl::TRIANGLES, 0, 3);
-            gl::ActiveTexture(gl::TEXTURE0);
-            gl::BindFramebuffer(gl::FRAMEBUFFER, 0);
         }
+        let has_back = u32::from(tile.back != 0);
+        let has_fore = u32::from(fore != 0);
+        let uniform = TileUniform {
+            size: [w, h],
+            motion: [tile.lift.value, tile.lean.value],
+            density,
+            kind: tile.kind as i32,
+            has_back,
+            has_fore,
+            fore_at: [at.x, at.y, at.w, at.h],
+            _pad: [0.0; 4],
+        };
+        let white = gpu::white_texture();
+        let (back, fore) = (
+            if tile.back != 0 { tile.back } else { white },
+            if fore != 0 { fore } else { white },
+        );
+        gpu::with_runtime(|runtime| {
+            runtime.frame.push_tile_bake(TileBakeDraw {
+                target: tile.face,
+                uniform,
+                back,
+                fore,
+            });
+        });
         tile.baked_size = size;
         tile.baked_lift = tile.lift.value;
         tile.baked_lean = tile.lean.value;
-        shader::check("bake Dock tile")
+        true
     }
 
     fn bake_shadow(&mut self, size: Size, density: f32) {
@@ -325,7 +225,7 @@ impl TilePainter {
         let outline = smooth_rect(rect, rect.h * TILE_RADIUS_RATIO, CONTINUOUS_CORNER);
         // Integrate a Gaussian across each row of the continuous outline.
         let cdf: Vec<_> = (-w..=w)
-            .map(|i| 0.5 * (1.0 + unsafe { shader::erff(i as f32 / (sigma * SQRT_2)) }))
+            .map(|i| 0.5 * (1.0 + unsafe { super::shader::erff(i as f32 / (sigma * SQRT_2)) }))
             .collect();
         let mut horizontal = vec![0.0; (w * h) as usize];
         for y in pad..h - pad {
@@ -363,37 +263,24 @@ impl TilePainter {
                 }
             }
         }
-        let alpha: Vec<u8> = mask
-            .into_iter()
-            .map(|v| (v * (spec::SHADOW_ALPHA * 255.0)).round() as u8)
-            .collect();
-        if self.shadow == 0 {
-            self.shadow = shader::new_texture();
+        // Rgba8Unorm: (0, 0, 0, mask). The 2D batch multiplies colour by its
+        // alpha exactly like the old R8 + swizzle texture.
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for (index, value) in mask.into_iter().enumerate() {
+            let alpha = (value * (spec::SHADOW_ALPHA * 255.0)).round() as u8;
+            rgba[index * 4 + 3] = alpha;
         }
-        unsafe {
-            gl::BindTexture(gl::TEXTURE_2D, self.shadow);
-            gl::PixelStorei(gl::UNPACK_ALIGNMENT, 1);
-            gl::TexImage2D(
-                gl::TEXTURE_2D,
-                0,
-                gl::R8 as i32,
-                w,
-                h,
-                0,
-                gl::RED,
-                gl::UNSIGNED_BYTE,
-                alpha.as_ptr().cast(),
-            );
-            gl::PixelStorei(gl::UNPACK_ALIGNMENT, 4);
-            for key in [
-                gl::TEXTURE_SWIZZLE_R,
-                gl::TEXTURE_SWIZZLE_G,
-                gl::TEXTURE_SWIZZLE_B,
-            ] {
-                gl::TexParameteri(gl::TEXTURE_2D, key, gl::ZERO as i32);
-            }
-            gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_SWIZZLE_A, gl::RED as i32);
+        if self.shadow != 0 {
+            gpu::delete_textures(&[self.shadow]);
         }
+        self.shadow = gpu::texture_rgba(
+            Size {
+                width: w,
+                height: h,
+            },
+            (w * 4) as usize,
+            &rgba,
+        );
     }
 
     pub fn draw(

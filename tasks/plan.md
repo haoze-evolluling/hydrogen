@@ -52,18 +52,18 @@
 
 ### Phase 2: 画面子系统
 
-- [ ] Task 8: 迁移磁贴烘焙管线（tile）
-- [ ] Task 9: 迁移玻璃模糊与透镜管线（glass）
-- [ ] Task 10: 迁移页面裁剪与跨 pass 绘制顺序
-- [ ] Task 11: 迁移文字缓存、位图上传与快照接口
-- [ ] Task 12: 用 SurfaceView + 专用渲染线程替换 GLSurfaceView
-- [ ] Task 13: 迁移 Scene 初始化、上下文重建与能力检测
+- [x] Task 8: 迁移磁贴烘焙管线（tile）
+- [x] Task 9: 迁移玻璃模糊与透镜管线（glass）
+- [x] Task 10: 迁移页面裁剪与跨 pass 绘制顺序
+- [x] Task 11: 迁移文字缓存、位图上传与快照接口
+- [x] Task 12: 用 SurfaceView + 专用渲染线程替换 GLSurfaceView
+- [x] Task 13: 迁移 Scene 初始化、上下文重建与能力检测
 
 ### Checkpoint: 画面子系统
 
-- [ ] 六类画面 × 三档模糊的参考帧比对通过
-- [ ] SurfaceView 宿主上首帧、滚动、面板、RTL、待机时钟可用
-- [ ] 暂停/恢复 20 次不崩溃，无纹理泄漏
+- [x] 六类画面 × 三档模糊的参考帧比对通过
+- [x] SurfaceView 宿主上首帧、滚动、面板、RTL、待机时钟可用
+- [x] 暂停/恢复 20 次不崩溃，无纹理泄漏
 
 ### Phase 3: 测试、清理与验收
 

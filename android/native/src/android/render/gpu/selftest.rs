@@ -687,17 +687,11 @@ pub fn batch_reference(width: i32, height: i32) -> Option<Vec<u8>> {
     }
     let view = Size { width, height };
     let mut main = Batch::default();
-    if !main.init(None) {
-        return None;
-    }
     add_parity_main(&mut main, tex_a, tex_b, tex_c);
     main.upload();
     main.draw(view, tex_c, Rect::new(0.25, 0.125, 0.5, 0.5), 0.0, 1.0);
     main.draw(view, 0, Rect::new(0.0, 0.0, 1.0, 1.0), 6.0, 0.5);
     let mut clip = Batch::default();
-    if !clip.init(Some(&main)) {
-        return None;
-    }
     add_parity_clip(&mut clip, tex_a);
     clip.upload();
     clip.draw_clipped(
@@ -751,103 +745,98 @@ pub fn batch_wgpu(width: i32, height: i32) -> Option<Vec<u8>> {
 }
 
 fn batch_wgpu_result(width: i32, height: i32) -> Result<Vec<u8>, String> {
-    let ctx = GpuContext::offscreen(width, height).map_err(|e| format!("context: {e}"))?;
-    let mut store = TextureStore::new(&ctx);
-    let (size_a, data_a) = parity_texture(0);
-    let (size_b, data_b) = parity_texture(1);
-    let (size_c, data_c) = parity_texture(2);
-    let tex_a = store
-        .create_rgba(size_a, 32, &data_a)
-        .map_err(|e| format!("create tex_a: {e}"))?;
-    let tex_b = store
-        .create_rgba(size_b, 32, &data_b)
-        .map_err(|e| format!("create tex_b: {e}"))?;
-    let tex_c = store
-        .create_rgba(size_c, 32, &data_c)
-        .map_err(|e| format!("create tex_c: {e}"))?;
-    let white = store
-        .create_rgba(
-            Size {
-                width: 1,
-                height: 1,
-            },
-            4,
-            &[255, 255, 255, 255],
-        )
-        .map_err(|e| format!("create white: {e}"))?;
-    let target = store
-        .create_target(Size { width, height })
-        .map_err(|e| format!("create target: {e}"))?;
-    let pipeline =
-        BatchPipeline::create(&ctx, store.layout()).ok_or("batch pipeline create failed")?;
-    let mut arena = UniformArena::new(ctx.device());
-    let view = Size { width, height };
-    let mut frame = Frame::new();
-    frame.set_target(target);
-    // Match the GLES pbuffer's initial transparent black destination so the
-    // alpha channel goes through the same one-minus-src-alpha accumulation.
-    frame.clear([0.0, 0.0, 0.0, 0.0]);
-    let main = build_parity_main(tex_a, tex_b, tex_c);
-    super::batch::record_batch(
-        &mut frame,
-        &main,
-        view,
-        white,
-        tex_c,
-        Rect::new(0.25, 0.125, 0.5, 0.5),
-        0.0,
-        1.0,
-        None,
-    );
-    super::batch::record_batch(
-        &mut frame,
-        &main,
-        view,
-        white,
-        0,
-        Rect::new(0.0, 0.0, 1.0, 1.0),
-        6.0,
-        0.5,
-        None,
-    );
-    let clip = build_parity_clip(tex_a);
-    super::batch::record_batch(
-        &mut frame,
-        &clip,
-        view,
-        white,
-        0,
-        Rect::new(0.0, 0.0, 1.0, 1.0),
-        0.0,
-        PARITY_CLIP_OPACITY,
-        Some((
-            Rect::new(PARITY_CLIP.0, PARITY_CLIP.1, PARITY_CLIP.2, PARITY_CLIP.3),
-            PARITY_CLIP_RADIUS,
-        )),
-    );
-    let empty = crate::android::render::batch::Batch::default();
-    super::batch::record_batch(
-        &mut frame,
-        &empty,
-        view,
-        white,
-        0,
-        Rect::new(0.0, 0.0, 1.0, 1.0),
-        0.0,
-        1.0,
-        None,
-    );
-    if frame.batch_draw_count() != 3 || frame.command_count() != 4 {
-        return Err(format!(
-            "empty batch must not add a draw: batch_draw_count={} command_count={}",
-            frame.batch_draw_count(),
-            frame.command_count()
-        ));
-    }
-    frame
-        .submit(&ctx, &store, &pipeline, &mut arena)
-        .map_err(|e| format!("submit: {e}"))?;
-    store
-        .read_pixels(target)
-        .map_err(|e| format!("read_pixels: {e}"))
+    super::install_offscreen(width, height, 33)
+        .then_some(())
+        .ok_or("offscreen runtime failed")?;
+    let result = super::with_runtime(|runtime| -> Result<Vec<u8>, String> {
+        let (size_a, data_a) = parity_texture(0);
+        let (size_b, data_b) = parity_texture(1);
+        let (size_c, data_c) = parity_texture(2);
+        let tex_a = runtime
+            .textures
+            .create_rgba(size_a, 32, &data_a)
+            .map_err(|e| format!("create tex_a: {e}"))?;
+        let tex_b = runtime
+            .textures
+            .create_rgba(size_b, 32, &data_b)
+            .map_err(|e| format!("create tex_b: {e}"))?;
+        let tex_c = runtime
+            .textures
+            .create_rgba(size_c, 32, &data_c)
+            .map_err(|e| format!("create tex_c: {e}"))?;
+        let white = runtime.white;
+        let target = runtime.offscreen_target.ok_or("no offscreen target")?;
+        let view = Size { width, height };
+        let mut frame = Frame::new();
+        // Match the GLES pbuffer's initial transparent black destination so the
+        // alpha channel goes through the same one-minus-src-alpha accumulation.
+        frame.clear([0.0, 0.0, 0.0, 0.0]);
+        let main = build_parity_main(tex_a, tex_b, tex_c);
+        super::batch::record_batch(
+            &mut frame,
+            &main,
+            view,
+            white,
+            tex_c,
+            Rect::new(0.25, 0.125, 0.5, 0.5),
+            0.0,
+            1.0,
+            None,
+        );
+        super::batch::record_batch(
+            &mut frame,
+            &main,
+            view,
+            white,
+            0,
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+            6.0,
+            0.5,
+            None,
+        );
+        let clip = build_parity_clip(tex_a);
+        super::batch::record_batch(
+            &mut frame,
+            &clip,
+            view,
+            white,
+            0,
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+            0.0,
+            PARITY_CLIP_OPACITY,
+            Some((
+                Rect::new(PARITY_CLIP.0, PARITY_CLIP.1, PARITY_CLIP.2, PARITY_CLIP.3),
+                PARITY_CLIP_RADIUS,
+            )),
+        );
+        let empty = crate::android::render::batch::Batch::default();
+        super::batch::record_batch(
+            &mut frame,
+            &empty,
+            view,
+            white,
+            0,
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+            0.0,
+            1.0,
+            None,
+        );
+        if frame.batch_draw_count() != 3 || frame.command_count() != 4 {
+            return Err(format!(
+                "empty batch must not add a draw: batch_draw_count={} command_count={}",
+                frame.batch_draw_count(),
+                frame.command_count()
+            ));
+        }
+        runtime.frame = frame;
+        if !runtime.submit_frame() {
+            return Err("submit failed".to_owned());
+        }
+        runtime
+            .textures
+            .read_pixels(target)
+            .map_err(|e| format!("read_pixels: {e}"))
+    });
+    super::shutdown();
+    result.ok_or("no runtime".to_owned())?
 }

@@ -37,7 +37,104 @@ const _: () = {
     assert!(std::mem::offset_of!(BatchUniform, clip_radius) == 48);
 };
 
-pub fn uniform_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+/// Uniform block for the dock tile bake pipeline (Task 8).
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct TileUniform {
+    pub size: [f32; 2],
+    pub motion: [f32; 2],
+    pub density: f32,
+    pub kind: i32,
+    pub has_back: u32,
+    pub has_fore: u32,
+    pub fore_at: [f32; 4],
+    pub _pad: [f32; 4],
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<TileUniform>() == 64);
+    assert!(std::mem::offset_of!(TileUniform, size) == 0);
+    assert!(std::mem::offset_of!(TileUniform, motion) == 8);
+    assert!(std::mem::offset_of!(TileUniform, density) == 16);
+    assert!(std::mem::offset_of!(TileUniform, kind) == 20);
+    assert!(std::mem::offset_of!(TileUniform, has_back) == 24);
+    assert!(std::mem::offset_of!(TileUniform, has_fore) == 28);
+    assert!(std::mem::offset_of!(TileUniform, fore_at) == 32);
+};
+
+/// Uniform block for the glass crop pass.
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct GlassCropUniform {
+    pub source: [f32; 4],
+    pub previous_source: [f32; 4],
+    pub previous_opacity: f32,
+    pub _pad0: f32,
+    pub sample_footprint: [f32; 2],
+    pub _pad1: [f32; 4],
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<GlassCropUniform>() == 64);
+    assert!(std::mem::offset_of!(GlassCropUniform, source) == 0);
+    assert!(std::mem::offset_of!(GlassCropUniform, previous_source) == 16);
+    assert!(std::mem::offset_of!(GlassCropUniform, previous_opacity) == 32);
+    assert!(std::mem::offset_of!(GlassCropUniform, sample_footprint) == 40);
+};
+
+/// Uniform block for one Gaussian blur direction.
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct GlassBlurUniform {
+    pub axis: [f32; 2],
+    pub center_weight: f32,
+    pub _pad0: f32,
+    /// WGSL uniform arrays have a 16-byte element stride: [offset, weight, 0, 0].
+    pub taps: [[f32; 4]; 6],
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<GlassBlurUniform>() == 112);
+    assert!(std::mem::offset_of!(GlassBlurUniform, axis) == 0);
+    assert!(std::mem::offset_of!(GlassBlurUniform, center_weight) == 8);
+    assert!(std::mem::offset_of!(GlassBlurUniform, taps) == 16);
+};
+
+/// Uniform block for the glass surface (tint/sheen/light/shade and, for the
+/// lens variant, the refraction parameters).
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct GlassSurfaceUniform {
+    pub size: [f32; 2],
+    pub focus_x: f32,
+    pub focus_y: f32,
+    pub dim: f32,
+    pub _pad0: f32,
+    pub light_state: [f32; 2],
+    pub corner_radius: f32,
+    pub refraction_height: f32,
+    pub refraction_amount: f32,
+    pub lens_enabled: u32,
+    pub _pad1: [f32; 4],
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<GlassSurfaceUniform>() == 64);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, size) == 0);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, focus_x) == 8);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, focus_y) == 12);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, dim) == 16);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, light_state) == 24);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, corner_radius) == 32);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, refraction_height) == 36);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, refraction_amount) == 40);
+    assert!(std::mem::offset_of!(GlassSurfaceUniform, lens_enabled) == 44);
+};
+
+fn uniform_bind_group_layout_with_size(
+    device: &wgpu::Device,
+    size: usize,
+) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("hydrogen-uniform-layout"),
         entries: &[wgpu::BindGroupLayoutEntry {
@@ -46,13 +143,19 @@ pub fn uniform_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: true,
-                min_binding_size: std::num::NonZeroU64::new(
-                    std::mem::size_of::<BatchUniform>() as u64
-                ),
+                min_binding_size: std::num::NonZeroU64::new(size as u64),
             },
             count: None,
         }],
     })
+}
+
+pub fn uniform_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    uniform_bind_group_layout_with_size(device, std::mem::size_of::<BatchUniform>())
+}
+
+pub fn uniform_bind_group_layout_for<T: Pod>(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    uniform_bind_group_layout_with_size(device, std::mem::size_of::<T>())
 }
 
 fn align_up(value: usize, alignment: usize) -> usize {
@@ -72,8 +175,18 @@ pub struct UniformArena {
 
 impl UniformArena {
     pub fn new(device: &wgpu::Device) -> Self {
+        Self::new_with_size(device, std::mem::size_of::<BatchUniform>())
+    }
+
+    /// An arena whose dynamic uniform slots hold a different uniform struct
+    /// (same 256-byte alignment, same one-buffer-per-context design).
+    pub fn new_for<T: Pod>(device: &wgpu::Device) -> Self {
+        Self::new_with_size(device, std::mem::size_of::<T>())
+    }
+
+    fn new_with_size(device: &wgpu::Device, slot_size: usize) -> Self {
         const CAPACITY: usize = 256 * 1024;
-        let layout = uniform_bind_group_layout(device);
+        let layout = uniform_bind_group_layout_with_size(device, slot_size);
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hydrogen-uniform-arena"),
             size: CAPACITY as u64,
@@ -88,7 +201,7 @@ impl UniformArena {
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: &buffer,
                     offset: 0,
-                    size: std::num::NonZeroU64::new(std::mem::size_of::<BatchUniform>() as u64),
+                    size: std::num::NonZeroU64::new(slot_size as u64),
                 }),
             }],
         });

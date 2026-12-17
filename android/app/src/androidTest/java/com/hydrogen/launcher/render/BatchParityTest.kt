@@ -1,8 +1,5 @@
 package com.hydrogen.launcher.render
 
-import android.opengl.EGL14
-import android.opengl.EGLConfig
-import android.opengl.EGLExt
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,10 +26,9 @@ class BatchParityTest {
     fun batchCompositionMatchesGlesReference() {
         val w = 240
         val h = 160
-        val reference = withPBuffer(w, h) {
-            GpuPhaseOneNative.nativeBatchReference(w, h)
-        }
-        assertNotNull("GLES reference not produced", reference)
+        // Frozen GLES 3.0 reference captured before the Phase 2 GL removal.
+        val reference = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("phase1-batch-gles.rgba").use { it.readBytes() }
         val actual = GpuPhaseOneNative.nativeBatchWgpu(w, h)
         assertNotNull("wgpu batch output not produced", actual)
         assertEquals(w * h * 4, reference!!.size)
@@ -72,37 +68,4 @@ class BatchParityTest {
         assertTrue("max channel difference $max > 3/255\n$report", max <= 3)
     }
 
-    private fun <T> withPBuffer(w: Int, h: Int, block: () -> T): T {
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        check(EGL14.eglInitialize(display, null, 0, null, 0))
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val count = IntArray(1)
-        val attributes = intArrayOf(
-            EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
-            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
-            EGL14.EGL_NONE,
-        )
-        try {
-            check(EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0))
-            assertTrue("GLES 3 pbuffer unavailable", count[0] > 0)
-            val context = EGL14.eglCreateContext(
-                display, configs[0], EGL14.EGL_NO_CONTEXT,
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
-            )
-            val surface = EGL14.eglCreatePbufferSurface(
-                display, configs[0], intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, h, EGL14.EGL_NONE), 0,
-            )
-            try {
-                check(EGL14.eglMakeCurrent(display, surface, surface, context))
-                return block()
-            } finally {
-                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                EGL14.eglDestroySurface(display, surface)
-                EGL14.eglDestroyContext(display, context)
-            }
-        } finally {
-            EGL14.eglTerminate(display)
-        }
-    }
 }

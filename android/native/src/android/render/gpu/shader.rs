@@ -21,6 +21,10 @@ pub fn create_module(
     let error = block_on(guard.pop());
     if let Some(error) = error {
         log_error(&format!("shader {label}: {error}"));
+        let info = block_on(module.get_compilation_info());
+        for message in &info.messages {
+            log_error(&format!("shader {label}: {}", message.message));
+        }
         return None;
     }
     let info = block_on(module.get_compilation_info());

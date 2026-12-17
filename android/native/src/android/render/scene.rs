@@ -9,21 +9,19 @@ use super::{
     anim::{Spring, Tween},
     batch::{Batch, Color, alpha_stops, sample},
     chrome::{self, ClockText, DEFAULT_HINT, Greeting, Layout},
-    gl,
-    glass::{Glass, GlassPrograms},
+    glass::Glass,
+    gpu,
     grid::Grid,
     home::{Action, Home, Millis, Page, Row, Target},
     panels::{DockEditor, OptionsPanel, QuickSettings},
-    shader,
     text::TextPainter,
-    tile::{Tile, TileKind, TilePainter, TileProgram},
+    tile::{Tile, TileKind, TilePainter},
 };
 use crate::android::theme::{color, effects, layout::CONTINUOUS_CORNER, motion};
 use crate::desktop::BlurMode;
 use crate::geometry::{Edge, Point, Rect, Size, smooth_rect, wallpaper_uv};
 use dock::DockTransition;
 use settings::{CardTransition, DeferredSettingsInput};
-use std::ffi::CStr;
 use wallpaper::WallpaperTransition;
 
 const UNIT_UV: Rect = Rect::new(0.0, 0.0, 1.0, 1.0);
@@ -283,22 +281,22 @@ fn on(active: bool) -> f32 {
 
 impl Scene {
     pub fn init(&mut self, image: Size, stride: usize, rgba: &[u8], sdk: i32) -> bool {
-        let mut major = 0;
-        unsafe {
-            let version = gl::GetString(gl::VERSION).cast::<std::ffi::c_char>();
-            let version = if version.is_null() {
-                "(none)".into()
-            } else {
-                CStr::from_ptr(version).to_string_lossy()
-            };
-            shader::log(false, &format!("GL_VERSION: {version}"));
-            gl::GetIntegerv(gl::MAJOR_VERSION, &mut major);
-        }
-        if major < 3 || image.width <= 0 || image.height <= 0 {
+        let _ = sdk;
+        if image.width <= 0 || image.height <= 0 {
             return false;
         }
+        if !self.reset_context(image.width, image.height) {
+            return false;
+        }
+        self.wallpaper(image, stride, rgba, false)
+    }
 
-        // EGL releases old names. Keep input state and rebuild textures in the new context.
+    /// Reset every GPU-owned name after a new context was installed (the
+    /// wgpu runtime itself is already fresh). Input state is kept.
+    pub fn reset_context(&mut self, width: i32, height: i32) -> bool {
+        if width <= 0 || height <= 0 {
+            return false;
+        }
         for batch in [
             &mut self.background,
             &mut self.chrome,
@@ -325,48 +323,24 @@ impl Scene {
         self.wallpaper = 0;
         self.wallpaper_transition = None;
         self.options.cover = 0;
-        if !self.wallpaper(image, stride, rgba, false) || !self.background.init(None) {
-            return false;
-        }
-        for batch in [
-            &mut self.chrome,
-            &mut self.dock_contents,
-            &mut self.ambient,
-            &mut self.page_chrome,
-            &mut self.grid_batch,
-            &mut self.overlay_batch,
-            &mut self.settings_content,
-            &mut self.picker_batch,
-            &mut self.picker_header,
-        ] {
-            if !batch.init(Some(&self.background)) {
-                return false;
-            }
-        }
-        let Some(glass) = GlassPrograms::create(sdk) else {
-            return false;
-        };
-        let Some(tile) = TileProgram::create() else {
-            return false;
-        };
-        self.glass = Glass::new(glass);
-        self.overlay_glass = Glass::new(glass);
-        self.parent_glass = Glass::new(glass);
-        self.top_glass = [Glass::new(glass), Glass::new(glass)];
-        self.tile_painter = TilePainter::new(tile);
-        self.grid_painter = TilePainter::new(tile);
+        self.image = Size { width, height };
+        self.glass = Glass::new();
+        self.overlay_glass = Glass::new();
+        self.parent_glass = Glass::new();
+        self.top_glass = [Glass::new(), Glass::new()];
+        self.tile_painter = TilePainter::new();
+        self.grid_painter = TilePainter::new();
         true
     }
 
     pub fn wallpaper(&mut self, image: Size, stride: usize, rgba: &[u8], crossfade: bool) -> bool {
-        let mut limit = 0;
-        unsafe { gl::GetIntegerv(gl::MAX_TEXTURE_SIZE, &mut limit) };
+        let limit = gpu::with_runtime(|runtime| runtime.context.max_texture_dimension_2d() as i32)
+            .unwrap_or(0);
         if image.width <= 0 || image.height <= 0 || image.width > limit || image.height > limit {
             return false;
         }
-        let texture = shader::texture_rgba(image, stride, rgba);
-        if !shader::check("upload wallpaper") || texture == 0 {
-            shader::delete_textures(&[texture]);
+        let texture = gpu::texture_rgba(image, stride, rgba);
+        if texture == 0 {
             return false;
         }
         self.replace_wallpaper(texture, image, crossfade);
@@ -603,7 +577,7 @@ impl Scene {
             );
         }
         self.ambient.upload();
-        !text.env.exception_check().unwrap_or(true) && shader::check("record home")
+        !text.env.exception_check().unwrap_or(true)
     }
 
     pub fn frame(
@@ -618,6 +592,24 @@ impl Scene {
         if viewport.width <= 0 || viewport.height <= 0 || density <= 0.0 {
             return true;
         }
+        gpu::begin_frame();
+        gpu::with_runtime(|runtime| runtime.frame.clear([0.0, 0.0, 0.0, 0.0]));
+        if !self.frame_record(text, viewport, density, blur_mode, hint, now) {
+            gpu::discard_frame();
+            return false;
+        }
+        gpu::submit_frame()
+    }
+
+    fn frame_record(
+        &mut self,
+        text: &mut TextPainter<'_, '_>,
+        viewport: Size,
+        density: f32,
+        blur_mode: BlurMode,
+        hint: bool,
+        now: Millis,
+    ) -> bool {
         self.step_wallpaper_transition(now);
         if self.wallpaper_start < 0 || now < self.wallpaper_start {
             self.wallpaper_start = now;

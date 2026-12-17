@@ -1,6 +1,6 @@
 use super::{
     batch::{Batch, Color},
-    shader,
+    gpu,
 };
 use crate::android::theme::typography::{PANEL_LINE_HEIGHT, TextStyle};
 use crate::geometry::Rect;
@@ -63,7 +63,7 @@ pub struct TextCache {
 impl TextCache {
     pub fn clear(&mut self) {
         for entry in self.entries.drain(..) {
-            shader::delete_textures(&[entry.image.texture]);
+            gpu::delete_textures(&[entry.image.texture]);
         }
         self.bytes = 0;
     }
@@ -74,7 +74,7 @@ impl TextCache {
                 break;
             };
             self.bytes -= entry.image.bytes();
-            shader::delete_textures(&[entry.image.texture]);
+            gpu::delete_textures(&[entry.image.texture]);
         }
     }
 }
@@ -155,7 +155,7 @@ impl TextPainter<'_, '_> {
                 let mut m = [0; 3];
                 env.get_int_array_region(&metrics, 0, &mut m)?;
                 Ok(TextImage {
-                    texture: shader::upload_bitmap(env, &bitmap),
+                    texture: gpu::upload_bitmap(env, &bitmap),
                     w: m[0] as f32,
                     h: m[1] as f32,
                     pad: m[2] as f32,

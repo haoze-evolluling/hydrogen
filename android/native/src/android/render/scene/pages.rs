@@ -2,12 +2,11 @@ use super::{Node, Scene, UNIT_UV, on};
 use crate::android::render::{
     batch::{Batch, Color, alpha_stops},
     chrome::{ClockText, Layout, top_bar},
-    gl,
     glass::GlassParams,
+    gpu,
     grid::Grid,
     home::{Millis, Page},
     panels::{EDITOR_LABELS, QuickSettings, SETTINGS_COUNT, draw_panel},
-    shader,
     text::{TextMode, TextPainter},
 };
 use crate::android::theme::{
@@ -91,25 +90,24 @@ fn header(
     }
 }
 
-fn scissor_grid(g: &Grid, l: &Layout, viewport: Size, shift: f32) {
+fn grid_scissor(g: &Grid, l: &Layout, viewport: Size, shift: f32) -> Option<[u32; 4]> {
     let c = g.clip(l);
     let top = ((c.y + shift) as i32).clamp(0, viewport.height);
     let bottom = ((c.bottom() + shift) as i32).clamp(0, viewport.height);
-    unsafe {
-        gl::Enable(gl::SCISSOR_TEST);
-        gl::Scissor(
-            0,
-            viewport.height - bottom,
-            viewport.width,
-            (bottom - top).max(0),
-        );
+    let height = (bottom - top).max(0);
+    if height == 0 || viewport.width <= 0 {
+        return None;
     }
+    // GL's scissor origin is bottom-left; wgpu's is top-left. The GL rect
+    // (0, H-bottom, w, bottom-top) is exactly (0, top, w, bottom-top) here.
+    Some([0, top as u32, viewport.width as u32, height as u32])
 }
 
 fn draw_grid(b: &Batch, g: &Grid, l: &Layout, viewport: Size, shift: f32, alpha: f32) {
-    scissor_grid(g, l, viewport, shift);
-    b.draw(viewport, 0, UNIT_UV, shift, alpha);
-    unsafe { gl::Disable(gl::SCISSOR_TEST) };
+    let Some(scissor) = grid_scissor(g, l, viewport, shift) else {
+        return;
+    };
+    gpu::record_batch_scissored_current(b, viewport, 0, UNIT_UV, shift, alpha, scissor);
 }
 
 pub(super) fn overlay_shadow(b: &mut Batch, bounds: Rect, radius: f32, density: f32, alpha: f32) {
@@ -346,7 +344,7 @@ impl Scene {
             b.upload();
         }
         t.mode = TextMode::Default;
-        !t.env.exception_check().unwrap_or(true) && shader::check("record native pages")
+        !t.env.exception_check().unwrap_or(true)
     }
 
     pub(super) fn draw_pages(&self, viewport: Size) {
