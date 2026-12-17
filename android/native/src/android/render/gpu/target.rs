@@ -18,10 +18,6 @@ impl RenderTarget {
         self.handle
     }
 
-    pub fn size(&self) -> Option<Size> {
-        self.size
-    }
-
     /// Make sure the target exists at `size`, reusing the allocation when the
     /// size is unchanged. Returns false (and logs) on allocation failure.
     pub fn ensure(&mut self, store: &mut TextureStore, size: Size) -> bool {
@@ -48,13 +44,5 @@ impl RenderTarget {
                 false
             }
         }
-    }
-
-    pub fn release(&mut self, store: &mut TextureStore) {
-        if self.handle != 0 {
-            store.delete(&[self.handle]);
-        }
-        self.handle = 0;
-        self.size = None;
     }
 }

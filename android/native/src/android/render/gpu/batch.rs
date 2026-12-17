@@ -6,7 +6,6 @@
 //! texture-ordered runs into a `gpu::Frame` command.
 
 use super::frame::{BatchDraw, BatchRun, Frame};
-use super::pipeline::BatchVertex;
 use super::uniform::BatchUniform;
 use crate::android::render::batch::Batch;
 use crate::geometry::{Rect, Size};

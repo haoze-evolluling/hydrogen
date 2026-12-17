@@ -11,7 +11,6 @@ use super::{log, log_error};
 use crate::geometry::Size;
 use jni::JNIEnv;
 use jni::objects::JObject;
-use std::cell::RefCell;
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
 use wgpu::rwh::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -19,13 +18,9 @@ use wgpu::rwh::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, 
 /// The only accepted backend on the MuMu Android 12 API 32 x86_64 device.
 pub const BACKENDS: wgpu::Backends = wgpu::Backends::GL;
 
-thread_local! {
-    static VALIDATION_SCOPES: RefCell<Vec<wgpu::ErrorScopeGuard>> = const { RefCell::new(Vec::new()) };
-}
-
 pub struct GpuContext {
-    instance: wgpu::Instance,
-    adapter: wgpu::Adapter,
+    _instance: wgpu::Instance,
+    _adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: Option<wgpu::Surface<'static>>,
@@ -36,7 +31,7 @@ pub struct GpuContext {
     device_lost: Arc<Mutex<Option<String>>>,
     // Must be declared after `surface`: Rust drops fields in declaration order,
     // so the wgpu Surface is released before the ANativeWindow reference.
-    window: Option<NativeWindow>,
+    _window: Option<NativeWindow>,
 }
 
 fn new_instance() -> wgpu::Instance {
@@ -154,7 +149,7 @@ impl GpuContext {
             raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
         };
         // SAFETY: the Java Surface outlives the GpuContext; the window reference
-        // is held in `window` and dropped after the surface.
+        // is held in `_window` and dropped after the surface.
         let surface = unsafe { instance.create_surface_unsafe(target) }.map_err(|error| {
             GpuError::new(
                 GpuErrorKind::DeviceCreation,
@@ -216,8 +211,8 @@ impl GpuContext {
         ));
 
         Ok(Self {
-            instance,
-            adapter,
+            _instance: instance,
+            _adapter: adapter,
             device,
             queue,
             surface: Some(surface),
@@ -226,7 +221,7 @@ impl GpuContext {
             limits,
             info,
             device_lost: lost,
-            window: Some(window),
+            _window: Some(window),
         })
     }
 
@@ -263,8 +258,8 @@ impl GpuContext {
             GpuError::new(GpuErrorKind::DeviceCreation, "request_device", message)
         })?;
         Ok(Self {
-            instance,
-            adapter,
+            _instance: instance,
+            _adapter: adapter,
             device,
             queue,
             surface: None,
@@ -273,7 +268,7 @@ impl GpuContext {
             limits,
             info,
             device_lost: lost,
-            window: None,
+            _window: None,
         })
     }
 
@@ -283,10 +278,6 @@ impl GpuContext {
 
     pub fn queue(&self) -> &wgpu::Queue {
         &self.queue
-    }
-
-    pub fn adapter(&self) -> &wgpu::Adapter {
-        &self.adapter
     }
 
     pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
@@ -309,22 +300,11 @@ impl GpuContext {
         self.config.as_ref()
     }
 
-    pub fn has_surface(&self) -> bool {
-        self.surface.is_some()
-    }
-
     pub fn is_device_lost(&self) -> bool {
         self.device_lost
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .is_some()
-    }
-
-    pub fn device_lost_message(&self) -> Option<String> {
-        self.device_lost
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
     }
 
     /// Apply a new pixel size. A surface-backed context reconfigures the
@@ -386,33 +366,6 @@ impl GpuContext {
                 "get_current_texture",
                 "validation error acquiring surface texture",
             )),
-        }
-    }
-
-    /// Open a validation error scope whose result is read by `check(operation)`.
-    pub fn begin_error_scope(&self) {
-        VALIDATION_SCOPES.with(|scopes| {
-            scopes
-                .borrow_mut()
-                .push(self.device.push_error_scope(wgpu::ErrorFilter::Validation));
-        });
-    }
-
-    /// Pop the innermost error scope and log every captured error with the
-    /// operation name. This is the wgpu replacement for `shader::check`'s
-    /// boolean/logging convention: true means no validation error.
-    pub fn check(&self, operation: &str) -> bool {
-        let guard = VALIDATION_SCOPES.with(|scopes| scopes.borrow_mut().pop());
-        let Some(guard) = guard else {
-            log_error(&format!("{operation}: check without an open error scope"));
-            return false;
-        };
-        match block_on(guard.pop()) {
-            None => true,
-            Some(error) => {
-                self.report_error(operation, &error);
-                false
-            }
         }
     }
 

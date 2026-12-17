@@ -21,8 +21,6 @@ pub enum GpuErrorKind {
     SurfaceValidation,
     /// The GPU (or a memory allocation) is out of memory.
     OutOfMemory,
-    /// The wgpu device was lost and every resource belongs to it.
-    DeviceLost,
     /// Creating the instance, adapter or device failed.
     DeviceCreation,
     /// A wgpu validation error was caught by an error scope.
@@ -60,14 +58,6 @@ impl GpuError {
         self.kind
     }
 
-    pub fn operation(&self) -> &str {
-        &self.operation
-    }
-
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
     /// A frame can be retried after reconfiguring or skipping it.
     pub fn is_retryable(&self) -> bool {
         matches!(
@@ -89,10 +79,6 @@ impl GpuError {
     /// renderer; `SurfaceLost` recovers from the next `SurfaceHolder` callback.
     pub fn is_surface_skip(&self) -> bool {
         self.is_retryable() || self.needs_surface_recreate()
-    }
-
-    pub fn is_device_lost(&self) -> bool {
-        matches!(self.kind, GpuErrorKind::DeviceLost)
     }
 
     pub fn invalid_size(width: i32, height: i32) -> Self {

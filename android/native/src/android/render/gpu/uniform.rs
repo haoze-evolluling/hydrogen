@@ -167,7 +167,6 @@ fn align_up(value: usize, alignment: usize) -> usize {
 /// `push` returns the 256-byte-aligned dynamic offset passed to `set_bind_group`.
 pub struct UniformArena {
     bind_group: wgpu::BindGroup,
-    layout: wgpu::BindGroupLayout,
     data: Vec<u8>,
     base: usize,
     capacity: usize,
@@ -198,27 +197,14 @@ impl UniformArena {
         });
         Self {
             bind_group,
-            layout,
             data: Vec::new(),
             base,
             capacity,
         }
     }
 
-    pub fn layout(&self) -> &wgpu::BindGroupLayout {
-        &self.layout
-    }
-
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind_group
-    }
-
-    pub fn used_bytes(&self) -> usize {
-        self.data.len()
-    }
-
-    pub fn capacity(&self) -> usize {
-        self.capacity
     }
 
     pub fn base(&self) -> usize {
@@ -244,11 +230,5 @@ impl UniformArena {
         self.data.resize(end, 0);
         self.data[offset..end].copy_from_slice(bytemuck::bytes_of(value));
         Some((self.base + offset) as u32)
-    }
-
-    /// Upload this arena's slice alone (kept for callers with a dedicated
-    /// buffer; the shared pool is flushed once per frame from `Frame::submit`).
-    pub fn flush(&self, queue: &wgpu::Queue) {
-        let _ = queue;
     }
 }

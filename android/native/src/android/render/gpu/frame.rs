@@ -181,10 +181,6 @@ impl Frame {
         self.commands.is_empty()
     }
 
-    pub fn take_commands(&mut self) -> Vec<FrameCommand> {
-        std::mem::take(&mut self.commands)
-    }
-
     /// Encode and submit this command list into `view` (size `width` x
     /// `height`). Returns a typed error (never panics) when a handle is
     /// invalid or wgpu reports a validation error.
@@ -202,11 +198,11 @@ impl Frame {
         let textures = dev.textures;
 
         // The frame owns one contiguous vertex list; draw its range directly.
-        let vertex_data = &self.vertices;
+        let vertex_data = self.vertices.as_slice();
         let vertex_buffer = if vertex_data.is_empty() {
             None
         } else {
-            let needed = (vertex_data.len() * std::mem::size_of::<BatchVertex>()) as u64;
+            let needed = std::mem::size_of_val(vertex_data) as u64;
             if dev
                 .vertex_buffer
                 .as_ref()
@@ -227,7 +223,7 @@ impl Frame {
                 .expect("vertex buffer was just ensured");
             context
                 .queue()
-                .write_buffer(buffer, 0, bytemuck::cast_slice(&vertex_data));
+                .write_buffer(buffer, 0, bytemuck::cast_slice(vertex_data));
             Some(buffer)
         };
 
@@ -412,9 +408,7 @@ impl Frame {
                         })?;
                         pass.set_vertex_buffer(
                             0,
-                            vertex_buffer.slice(
-                                ..(vertex_data.len() * std::mem::size_of::<BatchVertex>()) as u64,
-                            ),
+                            vertex_buffer.slice(..std::mem::size_of_val(vertex_data) as u64),
                         );
                         let mut current_scissor: Option<[u32; 4]> = None;
                         for k in i..end {

@@ -254,18 +254,6 @@ pub fn with_runtime<R>(work: impl FnOnce(&mut GpuRuntime) -> R) -> Option<R> {
     RUNTIME.with(|cell| cell.borrow_mut().as_mut().map(work))
 }
 
-pub fn is_available() -> bool {
-    RUNTIME.with(|cell| cell.borrow().is_some())
-}
-
-pub fn is_offscreen() -> bool {
-    RUNTIME.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .is_some_and(|r| r.offscreen_target.is_some())
-    })
-}
-
 /// Drop the current runtime (all GPU objects belong to the destroyed surface).
 pub fn shutdown() {
     RUNTIME.with(|cell| {

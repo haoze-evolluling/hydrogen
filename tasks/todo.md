@@ -227,14 +227,14 @@
 **Description:** `gpu/mod.rs:5` 的 `#![allow(dead_code, unused_imports)]` 掩盖了一批无调用方的旧接口：`UniformArena::flush`（`uniform.rs:251`）、`TextureStore::create_mask`（`texture.rs:284`）、`Frame::take_commands`（`frame.rs:184`）、`GpuContext::begin_error_scope`/`check` 与 `VALIDATION_SCOPES`（`context.rs:23,393-417`）、`GpuContext::device_lost_message`（`context.rs:323-328`）、`GpuError::is_device_lost`（`error.rs:87-89`）、`runtime::is_available`/`is_offscreen`（`runtime.rs:228-238`）、`RenderTarget::release`（`target.rs:53-60`）。删除这些函数与对应导出/无用 import，移除模块级 `allow`，让编译器继续守门；顺带修复 `frame.rs:230` 的 needless_borrow 告警。仅设备测试使用的 `GpuContext::is_device_lost`、`GpuError::needs_surface_recreate` 留待 Task 11 处理。
 
 **Acceptance criteria:**
-- [ ] `gpu/mod.rs` 不再有 `#![allow(dead_code, unused_imports)]`；主机与 Android 目标 clippy 无 dead_code/unused 告警
-- [ ] 上述列出的无调用方函数已删除；`with_error_scope`/`report_error`（pipeline.rs 使用）保留
-- [ ] 渲染与 GPU 行为不变，Android 目标 clippy 告警数不超过既有 4 条
+- [x] `gpu/mod.rs` 不再有 `#![allow(dead_code, unused_imports)]`；主机与 Android 目标 clippy 无 dead_code/unused 告警
+- [x] 上述列出的无调用方函数已删除；`with_error_scope`/`report_error`（pipeline.rs 使用）保留
+- [x] 渲染与 GPU 行为不变，Android 目标 clippy 告警数不超过既有 4 条
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器首页与面板渲染正常
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`；`cargo ndk --platform 24 -t x86_64 clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器首页与面板渲染正常
 
 **Dependencies:** Task 9（顺序执行，避免交叉改动 scene 文件）
 

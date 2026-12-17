@@ -2,8 +2,6 @@
 //! uniform arena, pipeline conventions and the recorded frame command list.
 //! The Phase 0 surface probe still lives in `surface.rs` and is kept as the
 //! feasibility baseline it proved.
-#![allow(dead_code, unused_imports)]
-
 mod batch;
 mod context;
 mod error;
@@ -18,24 +16,15 @@ mod texture;
 mod uniform;
 
 pub use batch::{record_batch_current, record_batch_scissored_current};
-pub use context::GpuContext;
-pub use error::{FrameOutcome, GpuError, GpuErrorKind};
-pub use frame::{
-    BatchDraw, BatchRun, Frame, FrameCommand, FrameDevices, GlassBlurDraw, GlassCropDraw,
-    GlassSurfaceDraw, TileBakeDraw,
-};
-pub use pipeline::{BatchPipeline, BatchVertex, GlassPipelines, TilePipeline};
-pub use runtime::GpuRuntime;
+pub use error::FrameOutcome;
+pub use frame::{GlassBlurDraw, GlassCropDraw, GlassSurfaceDraw, TileBakeDraw};
+pub use pipeline::BatchVertex;
 pub use runtime::{
-    begin_frame, discard_frame, install_offscreen, install_surface, is_available, is_offscreen,
-    read_offscreen_pixels, resize, shutdown, submit_frame, with_runtime,
+    begin_frame, discard_frame, install_offscreen, install_surface, read_offscreen_pixels, resize,
+    shutdown, submit_frame, with_runtime,
 };
 pub use target::RenderTarget;
-pub use texture::{TextureHandle, TextureStore};
-pub use uniform::{
-    BatchUniform, GlassBlurUniform, GlassCropUniform, GlassSurfaceUniform, TileUniform,
-    UniformArena,
-};
+pub use uniform::{GlassBlurUniform, GlassCropUniform, GlassSurfaceUniform, TileUniform};
 
 use crate::android::call;
 use jni::JNIEnv;

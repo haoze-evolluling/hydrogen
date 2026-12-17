@@ -39,7 +39,6 @@ const _: () = {
 
 pub struct BatchPipeline {
     pipeline: wgpu::RenderPipeline,
-    uniform_layout: wgpu::BindGroupLayout,
 }
 
 impl BatchPipeline {
@@ -93,18 +92,11 @@ impl BatchPipeline {
                 cache: None,
             })
         })?;
-        Some(Self {
-            pipeline,
-            uniform_layout,
-        })
+        Some(Self { pipeline })
     }
 
     pub fn pipeline(&self) -> &wgpu::RenderPipeline {
         &self.pipeline
-    }
-
-    pub fn uniform_layout(&self) -> &wgpu::BindGroupLayout {
-        &self.uniform_layout
     }
 }
 

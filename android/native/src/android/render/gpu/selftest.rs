@@ -5,10 +5,9 @@
 use super::context::GpuContext;
 use super::error::GpuErrorKind;
 use super::frame::Frame;
-use super::pipeline::BatchPipeline;
 use super::shader;
 use super::texture::TextureStore;
-use super::uniform::{BatchUniform, UniformArena};
+use super::uniform::BatchUniform;
 use crate::geometry::{Point, Rect, Size};
 use jni::JNIEnv;
 use jni::objects::JObject;

@@ -110,14 +110,6 @@ impl TextureStore {
         self.memory_bytes
     }
 
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     pub fn contains(&self, handle: TextureHandle) -> bool {
         self.entries.contains_key(&handle)
     }
@@ -277,12 +269,6 @@ impl TextureStore {
             texture_binding_view_dimension: None,
         });
         Ok(self.insert(texture, size))
-    }
-
-    /// Shadow masks are Rgba8Unorm too: the old R8+swizzle layout becomes
-    /// (0, 0, 0, mask) so the 2D batch multiplies colour by alpha the same way.
-    pub fn create_mask(&mut self, size: Size) -> Result<TextureHandle, GpuError> {
-        self.create_target(size)
     }
 
     /// Copy a texture back to CPU memory, top-down RGBA8 with no padding.
