@@ -58,15 +58,15 @@
 
 ### Checkpoint: Phase 3
 
-- [ ] 应用库加载后 Java 堆不随应用数线性增长，滚出滚回磁贴正常
-- [ ] `gpu/mod.rs` 无 `#![allow(dead_code, unused_imports)]`，主机与 Android 目标 clippy 无 dead_code/unused 告警
-- [ ] Release `libhydrogen.so` 不再导出 `SurfaceProbeNative_*`、`GpuPhaseOneNative_*` 符号
-- [ ] dock 编辑器与校验共用 `desktop::MAX_DOCK_SLOTS`
+- [x] 应用库加载后 Java 堆不随应用数线性增长，滚出滚回磁贴正常
+- [x] `gpu/mod.rs` 无 `#![allow(dead_code, unused_imports)]`，主机与 Android 目标 clippy 无 dead_code/unused 告警
+- [x] Release `libhydrogen.so` 不再导出 `SurfaceProbeNative_*`、`GpuPhaseOneNative_*` 符号
+- [x] dock 编辑器与校验共用 `desktop::MAX_DOCK_SLOTS`
 
 ### Checkpoint: Complete
 
-- [ ] 全部验收标准勾满，所有 Task 已按中文 Conventional Commit 单独提交
-- [ ] 全量 `connectedDebugAndroidTest` 通过
+- [x] 全部验收标准勾满，所有 Task 已按中文 Conventional Commit 单独提交
+- [x] 全量 `connectedDebugAndroidTest` 通过
 
 ## Risks and Mitigations
 
