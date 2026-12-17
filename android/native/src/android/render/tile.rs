@@ -306,6 +306,7 @@ impl TilePainter {
         tile: &mut Tile,
         rect: Rect,
         density: f32,
+        unit: f32,
     ) -> bool {
         let size = Size {
             width: rect.w as i32,
@@ -361,46 +362,34 @@ impl TilePainter {
             );
         }
         if ring > 0.02 {
-            let width = spec::RING_WIDTH_DP * density;
-            let gap = spec::RING_GAP_DP * density * (1.0 - spec::RING_GAP_EASE * (1.0 - ring));
-            fn stroke(
-                batch: &mut Batch,
-                rect: Rect,
-                corner: f32,
-                ring: f32,
-                inside: f32,
-                span: f32,
-                paint: impl Fn(Point) -> Color,
-            ) {
-                let mid = inside + 0.5 * span;
-                let path = smooth_rect(
-                    Rect::new(
-                        rect.x - mid,
-                        rect.y - mid,
-                        rect.w + 2.0 * mid,
-                        rect.h + 2.0 * mid,
-                    ),
-                    corner + mid,
-                    CONTINUOUS_CORNER,
-                );
-                let aa = span.min(1.0);
-                let (a, b) = (0.5 * (span + aa), 0.5 * (span - aa));
-                let origin = Point::default();
-                batch.band(&path, origin, [-a, -b], &paint, [0.0, ring]);
-                batch.band(&path, origin, [-b, b], &paint, [ring; 2]);
-                batch.band(&path, origin, [b, a], &paint, [ring, 0.0]);
-            }
-            stroke(
-                batch,
-                rect,
-                corner,
-                ring,
-                gap + width,
-                spec::RING_OUTLINE_DP * density,
-                |_| Color::rgb(color::BLACK, spec::RING_OUTLINE_ALPHA),
-            );
+            // Ring metrics are design dp so the ring keeps its ratio to the
+            // tile on every density. The 1 px antialias feather is compensated
+            // for the focus scale applied to the whole tile below.
+            let width = spec::RING_WIDTH_DP * unit;
+            let gap = spec::RING_GAP_DP * unit * (1.0 - spec::RING_GAP_EASE * (1.0 - ring));
+            let pixel = 1.0 / tile.scale.value.max(0.5);
+            let stroke =
+                |batch: &mut Batch, inside: f32, span: f32, paint: &dyn Fn(Point) -> Color| {
+                    let mid = inside + 0.5 * span;
+                    let path = smooth_rect(
+                        Rect::new(
+                            rect.x - mid,
+                            rect.y - mid,
+                            rect.w + 2.0 * mid,
+                            rect.h + 2.0 * mid,
+                        ),
+                        corner + mid,
+                        CONTINUOUS_CORNER,
+                    );
+                    let aa = span.min(pixel);
+                    let (a, b) = (0.5 * (span + aa), 0.5 * (span - aa));
+                    let origin = Point::default();
+                    batch.band(&path, origin, [-a, -b], paint, [0.0, ring]);
+                    batch.band(&path, origin, [-b, b], paint, [ring; 2]);
+                    batch.band(&path, origin, [b, a], paint, [ring, 0.0]);
+                };
             let highlights = alpha_stops(color::WHITE, spec::RING_HIGHLIGHTS, 1.0);
-            stroke(batch, rect, corner, ring, gap, width, |p| {
+            stroke(batch, gap, width, &|p| {
                 let t = ((p.x - rect.x) * rect.w + (p.y - rect.y) * rect.h)
                     / (rect.w * rect.w + rect.h * rect.h);
                 sample(&highlights, t)

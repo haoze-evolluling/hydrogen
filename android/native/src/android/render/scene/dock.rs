@@ -319,10 +319,14 @@ impl Scene {
                     .then_some(self.label_index as usize),
             )
         {
-            if !self
-                .tile_painter
-                .draw(b, text, &mut self.tiles[i], l.tile(i as i32), l.density)
-            {
+            if !self.tile_painter.draw(
+                b,
+                text,
+                &mut self.tiles[i],
+                l.tile(i as i32),
+                l.density,
+                l.unit,
+            ) {
                 return false;
             }
         }

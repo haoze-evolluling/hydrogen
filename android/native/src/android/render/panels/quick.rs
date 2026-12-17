@@ -232,7 +232,7 @@ impl QuickSettings {
             radius: l.px(q::CARD_RADIUS) * scale,
             fill: self.fill[i].value,
             ring: self.ring[i].value,
-            stroke: effects::QUICK_RING_WIDTH_DP * l.density * scale,
+            stroke: effects::QUICK_RING_WIDTH_DP * l.unit * scale,
         }
     }
 
@@ -362,7 +362,7 @@ impl QuickSettings {
             Color::rgb(color::WHITE, color::STATUS_FILL),
             Some((
                 Color::rgb(color::WHITE, color::STATUS_STROKE),
-                effects::STATUS_RING_WIDTH_DP * l.density,
+                effects::STATUS_RING_WIDTH_DP * l.unit,
             )),
         );
         let error = data.stage == 6;

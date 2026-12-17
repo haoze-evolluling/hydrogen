@@ -421,7 +421,7 @@ pub fn top_bar(
             border(
                 batch,
                 &path,
-                effects::TOP_BAR_RING_WIDTH_DP * l.density,
+                effects::TOP_BAR_RING_WIDTH_DP * l.unit,
                 Color::rgb(color::WHITE, ring[i]),
             );
         }
@@ -493,7 +493,7 @@ pub fn default_hint(
     border(
         batch,
         &path,
-        effects::HINT_RING_WIDTH_DP * l.density,
+        effects::HINT_RING_WIDTH_DP * l.unit,
         Color::rgb(color::WHITE, color::DEFAULT_HINT_STROKE * opacity),
     );
     pill(

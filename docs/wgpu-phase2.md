@@ -144,3 +144,7 @@ Phase 2 把 Scene 的全部绘制迁到 wgpu：磁贴离屏烘焙、玻璃 crop/
 > `wgpu-baseline-manifest.txt` 中 30 张包含 Dock 或快捷设置的帧哈希已重新生成，
 > Options/Picker 等 15 张不含图标的帧保持原值；上表 Phase 2 的 GLES 逐字节对账结果
 > 保留为迁移当时的验收记录。
+
+> 2026-12-17 焦点框按设计单位缩放、去掉外侧暗色描边并收紧聚焦阴影后，焦点框画面按预期变化。
+> `wgpu-baseline-manifest.txt` 中 37 张包含焦点框的帧哈希已重新生成，其余 8 张保持原值；
+> 上表 Phase 2 的 GLES 逐字节对账结果保留为迁移当时的验收记录。

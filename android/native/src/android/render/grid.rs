@@ -419,7 +419,7 @@ impl Grid {
             }
             r.y += item.push_y.value;
             let start = b.mark();
-            if !painter.draw(b, text, &mut item.tile, r, l.density) {
+            if !painter.draw(b, text, &mut item.tile, r, l.density, l.unit) {
                 return false;
             }
             let selected = i == self.index;

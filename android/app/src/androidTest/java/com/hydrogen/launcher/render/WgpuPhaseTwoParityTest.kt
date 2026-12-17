@@ -19,9 +19,10 @@ import kotlin.math.abs
  * harness must reproduce the Phase 0 GLES reference frames within the agreed
  * threshold (mean abs diff <= 1/255, max channel diff <= 3/255).
  *
- * The manifest hashes were regenerated after the Lucide icon migration
- * (2026-12-17), which intentionally changed the frames containing dock tiles
- * or the quick settings panel; the remaining frames keep their GLES hashes.
+ * The manifest hashes were regenerated after the Lucide icon migration and
+ * the focus ring restyle (2026-12-17), which intentionally changed the frames
+ * containing dock tiles, focus rings or the quick settings panel; the
+ * remaining frames keep their GLES hashes.
  */
 class WgpuPhaseTwoParityTest {
     internal var sdk: Int = 33

@@ -38,7 +38,7 @@ impl CardSurface {
             } else {
                 color::LIST_RING
             },
-            stroke: effects::LIST_RING_WIDTH_DP * l.density,
+            stroke: effects::LIST_RING_WIDTH_DP * l.unit,
         }
     }
 

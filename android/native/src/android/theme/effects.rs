@@ -69,9 +69,9 @@ pub mod glass {
 }
 
 pub mod tile {
-    pub const SHADOW_BLUR_DP: f32 = 14.0;
+    pub const SHADOW_BLUR_DP: f32 = 10.0;
     pub const SHADOW_OFFSET_DP: f32 = 10.0;
-    pub const SHADOW_ALPHA: f32 = 0.70;
+    pub const SHADOW_ALPHA: f32 = 0.55;
     pub const RESTING_EDGE_WIDTH_DP: f32 = 0.5;
     pub const RESTING_EDGE_ALPHA: f32 = 0.07;
     pub const LIFTED_EDGE_WIDTH_DP: f32 = 1.0;
@@ -79,8 +79,6 @@ pub mod tile {
     pub const RING_WIDTH_DP: f32 = 2.5;
     pub const RING_GAP_DP: f32 = 4.5;
     pub const RING_GAP_EASE: f32 = 0.60;
-    pub const RING_OUTLINE_DP: f32 = 1.0;
-    pub const RING_OUTLINE_ALPHA: f32 = 0.32;
     pub const RING_HIGHLIGHTS: [(f32, f32); 3] = [(0.0, 1.0), (0.5, 0.80), (1.0, 0.95)];
 
     pub const GLYPH_SIZE_RATIO: f32 = 0.30;
