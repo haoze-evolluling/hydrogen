@@ -11,7 +11,7 @@ use crate::android::theme::{
     layout::{CONTINUOUS_CORNER, TILE_RADIUS_RATIO},
     motion, typography,
 };
-use crate::geometry::{Edge, Point, Rect, Size, smooth_rect};
+use crate::geometry::{Point, Rect, Size, smooth_rect};
 use std::f32::consts::SQRT_2;
 
 unsafe extern "C" {
@@ -121,25 +121,6 @@ impl Tile {
         self.lean = Spring::default();
         self.scale = Spring::at(1.0);
     }
-}
-
-/// Paints the band `band` relative to the outline along its normals (negative
-/// offsets point inward). Both edges get a 1-pixel feather split evenly across
-/// the nominal boundary so the 50% coverage line stays where the band ends.
-fn stroke(
-    batch: &mut Batch,
-    outline: &[Edge],
-    band: [f32; 2],
-    pixel: f32,
-    paint: &dyn Fn(Point) -> Color,
-) {
-    let aa = (band[1] - band[0]).min(pixel);
-    let (inner, outer) = (band[0] - 0.5 * aa, band[1] + 0.5 * aa);
-    let (start, end) = (band[0] + 0.5 * aa, band[1] - 0.5 * aa);
-    let origin = Point::default();
-    batch.band(outline, origin, [inner, start], paint, [0.0, 1.0]);
-    batch.band(outline, origin, [start, end], paint, [1.0; 2]);
-    batch.band(outline, origin, [end, outer], paint, [1.0, 0.0]);
 }
 
 #[derive(Default)]
@@ -361,8 +342,7 @@ impl TilePainter {
         let outline = smooth_rect(rect, corner, smoothing);
         batch.shape(rect, &outline, Color::texture(1.0), tile.face);
         if tile.back != 0 {
-            stroke(
-                batch,
+            batch.stroke(
                 &outline,
                 [-spec::RESTING_EDGE_WIDTH_DP * unit, 0.0],
                 1.0,
@@ -370,8 +350,7 @@ impl TilePainter {
             );
         }
         if lift > 0.01 {
-            stroke(
-                batch,
+            batch.stroke(
                 &outline,
                 [-spec::LIFTED_EDGE_WIDTH_DP * unit, 0.0],
                 1.0,
@@ -397,7 +376,7 @@ impl TilePainter {
                 CONTINUOUS_CORNER,
             );
             let highlights = alpha_stops(color::WHITE, spec::RING_HIGHLIGHTS, 1.0);
-            stroke(batch, &path, [-0.5 * width, 0.5 * width], pixel, &|p| {
+            batch.stroke(&path, [-0.5 * width, 0.5 * width], pixel, &|p| {
                 let t = ((p.x - rect.x) * rect.w + (p.y - rect.y) * rect.h)
                     / (rect.w * rect.w + rect.h * rect.h);
                 sample(&highlights, t).coverage(ring)

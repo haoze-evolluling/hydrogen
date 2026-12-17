@@ -252,6 +252,26 @@ impl Batch {
         });
     }
 
+    /// Paints the band `band` relative to the outline along its normals
+    /// (negative offsets point inward). Both edges get a feather of at most
+    /// `pixel`, split evenly across the nominal boundary, so the 50% coverage
+    /// line stays where the band ends.
+    pub fn stroke(
+        &mut self,
+        outline: &[Edge],
+        band: [f32; 2],
+        pixel: f32,
+        paint: &dyn Fn(Point) -> Color,
+    ) {
+        let aa = (band[1] - band[0]).min(pixel);
+        let (inner, outer) = (band[0] - 0.5 * aa, band[1] + 0.5 * aa);
+        let (start, end) = (band[0] + 0.5 * aa, band[1] - 0.5 * aa);
+        let origin = Point::default();
+        self.band(outline, origin, [inner, start], paint, [0.0, 1.0]);
+        self.band(outline, origin, [start, end], paint, [1.0; 2]);
+        self.band(outline, origin, [end, outer], paint, [1.0, 0.0]);
+    }
+
     pub fn transform(
         &mut self,
         first: usize,

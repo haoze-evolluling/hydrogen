@@ -87,14 +87,14 @@
 **Description:** 修改 `panels.rs`：`round_box` 的描边改为 3 条 band 的 1px 羽化（内缘从 `-width - 0.5` 渐入、外缘 `-0.5..0.5` 渐出，50% 覆盖保持在 `-width` 与 `0`），使快速设置卡片、选项列表聚焦行、状态条圆角描边内缘不再硬切；`panel_rim` 同样改为 3 条带内外羽化的高光带，宽度改为 `GLASS_RIM_WIDTH_DP * unit`；`panel_rim`/`draw_panel` 参数由 `density` 改名为 `unit`，Dock 过渡、浮层与选项预览调用处传 `l.unit`。
 
 **Acceptance criteria:**
-- [ ] 圆角描边内外缘各有 1 屏幕 px 羽化；模拟器选项面板聚焦行与快速设置聚焦卡片的像素剖面中，内缘存在 0 < α < 1 的过渡像素
-- [ ] `panel_rim` 宽度 = `1.0 × unit`（模拟器 1.5px，原 2.75px）；`panels.rs` 与调用处不再传 `l.density`
-- [ ] 所有 `round_box` 使用方（快速设置卡片、状态条、选项/编辑列表行、滚动条）除内缘更平滑外无几何变化
+- [x] 圆角描边内外缘各有 1 屏幕 px 羽化；模拟器选项面板聚焦行与快速设置聚焦卡片的像素剖面中，内缘存在 0 < α < 1 的过渡像素
+- [x] `panel_rim` 宽度 = `1.0 × unit`（模拟器 1.5px，原 2.75px）；`panels.rs` 与调用处不再传 `l.density`
+- [x] 所有 `round_box` 使用方（快速设置卡片、状态条、选项/编辑列表行、滚动条）除内缘更平滑外无几何变化
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`
-- [ ] Build succeeds: clippy host + Android 目标；`cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器打开快速设置与“模糊效果”选项面板截图，放大核对圆角描边内外缘与面板高光
+- [x] Tests pass: `cd android/native; cargo test`
+- [x] Build succeeds: clippy host + Android 目标；`cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器打开快速设置与“模糊效果”选项面板截图，放大核对圆角描边内外缘与面板高光
 
 **Dependencies:** Task 1（Dock 过渡已传 `unit`；无硬依赖，顺序执行）
 
@@ -112,14 +112,14 @@
 **Description:** `scene.rs` 的 `rim()` 参数改名 `unit`，宽度改为 `GLASS_RIM_WIDTH_DP * unit`，顶栏与 Dock 调用处传 `l.unit`；`scene/dock.rs` 的 `dock_shadows` offset/spread 乘 `unit`；`scene/pages.rs` 的 `overlay_shadow` offset/spread 乘 `unit`，Dock 过渡、浮层与设置面板调用处传 `l.unit`。
 
 **Acceptance criteria:**
-- [ ] `scene.rs`、`scene/dock.rs`、`scene/pages.rs`、`scene/settings.rs`、`chrome.rs` 中阴影 offset/spread 与玻璃高光宽度均不再乘 `density`
-- [ ] 模拟器上 Dock 阴影 spread 由 44/82.5px 降为 24/45px，浮层阴影 spread 由 99px 降为 54px，玻璃高光宽度由 2.75px 降为 1.5px
-- [ ] `rim()` 的渐变分段与透明度参数不变
+- [x] `scene.rs`、`scene/dock.rs`、`scene/pages.rs`、`scene/settings.rs`、`chrome.rs` 中阴影 offset/spread 与玻璃高光宽度均不再乘 `density`
+- [x] 模拟器上 Dock 阴影 spread 由 44/82.5px 降为 24/45px，浮层阴影 spread 由 99px 降为 54px，玻璃高光宽度由 2.75px 降为 1.5px
+- [x] `rim()` 的渐变分段与透明度参数不变
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`
-- [ ] Build succeeds: clippy host + Android 目标；`cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器首页（Dock 与顶栏玻璃）及快速设置/选项面板截图核对阴影范围和玻璃边缘高光
+- [x] Tests pass: `cd android/native; cargo test`
+- [x] Build succeeds: clippy host + Android 目标；`cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器首页（Dock 与顶栏玻璃）及快速设置/选项面板截图核对阴影范围和玻璃边缘高光
 
 **Dependencies:** Task 4（`panel_rim` 调用处已在 Task 4 改为 `unit`）
 
@@ -137,13 +137,13 @@
 **Description:** 将 `effects::TOP_BAR_RING_WIDTH_DP` 由 3.0 调整为 2.0 设计 dp（占 42 设计 dp 顶部胶囊高度约 4.8%，与列表 3.8%、磁贴 3.3% 接近）；快捷设置卡片 `QUICK_RING_WIDTH_DP` 保持 3.0。
 
 **Acceptance criteria:**
-- [ ] 顶部栏时钟/设置胶囊聚焦环宽度为 2.0 设计 dp（模拟器约 2 × 1.5 × 1.06 ≈ 3.2px，原约 4.3px）
-- [ ] 其他焦点环常量不变
+- [x] 顶部栏时钟/设置胶囊聚焦环宽度为 2.0 设计 dp（模拟器约 2 × 1.5 × 1.06 ≈ 3.2px，原约 4.3px）
+- [x] 其他焦点环常量不变
 
 **Verification:**
-- [ ] Tests pass: `cd android/native; cargo test`
-- [ ] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器首页按上键聚焦顶栏，截图核对设置按钮圆环粗细
+- [x] Tests pass: `cd android/native; cargo test`
+- [x] Build succeeds: `cd android; .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器首页按上键聚焦顶栏，截图核对设置按钮圆环粗细
 
 **Dependencies:** Task 5（同改 `chrome.rs`，顺序执行）
 
@@ -154,9 +154,9 @@
 
 ## Checkpoint: Phase 2
 
-- [ ] 圆角描边内缘出现 1 px 羽化（像素剖面含半透明过渡像素）
-- [ ] 全仓库仅剩触摸阈值与 `Layout` 自身按 `density` 换算
-- [ ] 顶部栏焦点环截图比例与磁贴/列表焦点环接近
+- [x] 圆角描边内缘出现 1 px 羽化（像素剖面含半透明过渡像素）
+- [x] 全仓库仅剩触摸阈值与 `Layout` 自身按 `density` 换算
+- [x] 顶部栏焦点环截图比例与磁贴/列表焦点环接近
 
 ## Phase 3: 基线重建与验收
 

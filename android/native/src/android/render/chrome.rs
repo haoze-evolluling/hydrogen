@@ -416,7 +416,7 @@ pub fn top_bar(
         let start = batch.mark();
         let path = smooth_rect(r, r.h / 2.0, 0.0);
         batch.shape(r, &path, Color::texture(1.0), glass[i]);
-        rim(batch, r, &path, l.density, 0.0, 1.0);
+        rim(batch, r, &path, l.unit, 0.0, 1.0);
         if ring[i] > 0.01 {
             border(
                 batch,

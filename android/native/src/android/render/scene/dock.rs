@@ -50,14 +50,14 @@ fn radius(l: &Layout) -> f32 {
     spec::TILE_HEIGHT * TILE_RADIUS_RATIO * l.unit
 }
 
-fn dock_shadows(b: &mut Batch, p: Rect, radius: f32, density: f32, opacity: f32) {
+fn dock_shadows(b: &mut Batch, p: Rect, radius: f32, unit: f32, opacity: f32) {
     for layer in effects::DOCK_SHADOWS {
         shadow(
             b,
             p,
             radius,
-            layer.offset_y_dp * density,
-            layer.spread_dp * density,
+            layer.offset_y_dp * unit,
+            layer.spread_dp * unit,
             layer.alpha * opacity,
         );
     }
@@ -67,10 +67,10 @@ fn dock_shell(b: &mut Batch, l: &Layout, texture: u32, press: f32, opacity: f32)
     let p = l.panel;
     let radius = radius(l);
     let outline = smooth_rect(p, radius, CONTINUOUS_CORNER);
-    dock_shadows(b, p, radius, l.density, opacity);
+    dock_shadows(b, p, radius, l.unit, opacity);
     let start = b.mark();
     b.shape(p, &outline, Color::texture(opacity), texture);
-    rim(b, p, &outline, l.density, press, opacity);
+    rim(b, p, &outline, l.unit, press, opacity);
     let s = scale(press);
     b.scale(start, center(p), s.x, s.y);
 }
@@ -259,8 +259,8 @@ impl Scene {
             Color::rgb(color::SCRIM, glass::PANEL_SCRIM * expansion),
         );
         let remaining = 1.0 - expansion;
-        dock_shadows(b, bounds, radius, l.density, remaining);
-        overlay_shadow(b, bounds, radius, l.density, expansion);
+        dock_shadows(b, bounds, radius, l.unit, remaining);
+        overlay_shadow(b, bounds, radius, l.unit, expansion);
         let outline = smooth_rect(bounds, radius, CONTINUOUS_CORNER * remaining);
         b.shape(
             bounds,
@@ -268,8 +268,8 @@ impl Scene {
             Color::texture(1.0),
             self.overlay_glass.texture(),
         );
-        rim(b, bounds, &outline, l.density, press * remaining, remaining);
-        panel_rim(b, bounds, &outline, l.density, expansion);
+        rim(b, bounds, &outline, l.unit, press * remaining, remaining);
+        panel_rim(b, bounds, &outline, l.unit, expansion);
 
         self.quick.draw(
             &mut self.settings_content,

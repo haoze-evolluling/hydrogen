@@ -230,14 +230,7 @@ fn shadow(batch: &mut Batch, mut bounds: Rect, radius: f32, drop: f32, spread: f
     }
 }
 
-pub(super) fn rim(
-    batch: &mut Batch,
-    r: Rect,
-    path: &[Edge],
-    density: f32,
-    press: f32,
-    opacity: f32,
-) {
+pub(super) fn rim(batch: &mut Batch, r: Rect, path: &[Edge], unit: f32, press: f32, opacity: f32) {
     // Split vertical edges at the two internal gradient stops.
     let mut colors = effects::GLASS_RIM;
     colors[0].1 += effects::GLASS_RIM_PRESS * press;
@@ -266,7 +259,7 @@ pub(super) fn rim(
         }
     }
     let paint = |p: Point| sample(&stops, (p.y - r.y) / r.h);
-    let width = effects::GLASS_RIM_WIDTH_DP * density;
+    let width = effects::GLASS_RIM_WIDTH_DP * unit;
     let c = width.min(1.0);
     let (inner, outer) = (-width - 0.5, 0.5);
     let origin = Point::default();

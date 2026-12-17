@@ -307,13 +307,13 @@ impl Scene {
 
         if back > 0.0 {
             let parent_radius = l.px(panel::RADIUS);
-            overlay_shadow(b, parent, parent_radius, l.density, back);
+            overlay_shadow(b, parent, parent_radius, l.unit, back);
             let start = b.mark();
             draw_panel(
                 b,
                 parent,
                 parent_radius,
-                l.density,
+                l.unit,
                 self.parent_glass.texture(),
             );
             if let Some(panel) = parent_panel {
@@ -326,9 +326,9 @@ impl Scene {
         }
 
         if expansion > 0.0 {
-            overlay_shadow(b, bounds, radius, l.density, expansion);
+            overlay_shadow(b, bounds, radius, l.unit, expansion);
             let start = b.mark();
-            draw_panel(b, bounds, radius, l.density, self.overlay_glass.texture());
+            draw_panel(b, bounds, radius, l.unit, self.overlay_glass.texture());
             b.opacity(start, expansion);
             let content = &mut self.settings_content;
             child_panel.draw(content, t, l, child, None);

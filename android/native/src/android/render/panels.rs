@@ -12,7 +12,7 @@ use super::{
     text::{TextImage, TextPainter},
 };
 use crate::android::theme::{color, effects, layout::list, typography};
-use crate::geometry::{Edge, Point, Rect, smooth_rect};
+use crate::geometry::{Edge, Rect, smooth_rect};
 
 #[derive(Clone, Copy)]
 pub struct CardSurface {
@@ -114,27 +114,22 @@ fn round_box(b: &mut Batch, r: Rect, radius: f32, fill: Color, stroke: Option<(C
         && width > 0.0
         && color.alpha() > 0.0
     {
-        let origin = Point::default();
-        b.band(&path, origin, [-width, -0.5], |_| color, [1.0; 2]);
-        b.band(&path, origin, [-0.5, 0.5], |_| color, [1.0, 0.0]);
+        b.stroke(&path, [-width, 0.0], 1.0, &|_| color);
     }
 }
 
-pub fn panel_rim(b: &mut Batch, r: Rect, path: &[Edge], density: f32, opacity: f32) {
+pub fn panel_rim(b: &mut Batch, r: Rect, path: &[Edge], unit: f32, opacity: f32) {
     let stops = alpha_stops(color::WHITE, effects::GLASS_RIM, opacity);
-    b.band(
-        path,
-        Point::default(),
-        [-effects::GLASS_RIM_WIDTH_DP * density, 0.0],
-        |p| sample(&stops, (p.y - r.y) / r.h),
-        [1.0; 2],
-    );
+    let width = effects::GLASS_RIM_WIDTH_DP * unit;
+    b.stroke(path, [-width, 0.0], 1.0, &|p| {
+        sample(&stops, (p.y - r.y) / r.h)
+    });
 }
 
-pub fn draw_panel(b: &mut Batch, r: Rect, radius: f32, density: f32, texture: u32) {
+pub fn draw_panel(b: &mut Batch, r: Rect, radius: f32, unit: f32, texture: u32) {
     let path = smooth_rect(r, radius, 0.0);
     b.shape(r, &path, Color::texture(1.0), texture);
-    panel_rim(b, r, &path, density, 1.0);
+    panel_rim(b, r, &path, unit, 1.0);
 }
 
 fn text_x(l: &Layout, r: Rect, image: TextImage, padding: f32) -> f32 {

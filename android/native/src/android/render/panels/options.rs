@@ -206,7 +206,7 @@ impl OptionsPanel {
                 b,
                 self.cover_bounds,
                 l.px(options::PREVIEW_RADIUS),
-                l.density,
+                l.unit,
                 self.cover,
             );
         }

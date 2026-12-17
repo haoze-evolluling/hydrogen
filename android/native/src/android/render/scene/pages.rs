@@ -110,7 +110,7 @@ fn draw_grid(b: &Batch, g: &Grid, l: &Layout, viewport: Size, shift: f32, alpha:
     gpu::record_batch_scissored_current(b, viewport, 0, UNIT_UV, shift, alpha, scissor);
 }
 
-pub(super) fn overlay_shadow(b: &mut Batch, bounds: Rect, radius: f32, density: f32, alpha: f32) {
+pub(super) fn overlay_shadow(b: &mut Batch, bounds: Rect, radius: f32, unit: f32, alpha: f32) {
     let path = smooth_rect(bounds, radius, 0.0);
     let shadow = effects::PANEL_SHADOW;
     b.shape(
@@ -121,8 +121,8 @@ pub(super) fn overlay_shadow(b: &mut Batch, bounds: Rect, radius: f32, density: 
     );
     b.band(
         &path,
-        Point::new(0.0, shadow.offset_y_dp * density),
-        [0.0, shadow.spread_dp * density],
+        Point::new(0.0, shadow.offset_y_dp * unit),
+        [0.0, shadow.spread_dp * unit],
         |_| Color::rgb(color::BLACK, shadow.alpha * alpha),
         [1.0, 0.0],
     );
@@ -304,8 +304,8 @@ impl Scene {
             }
             let p = self.overlay_bounds;
             let radius = l.px(panel::RADIUS);
-            overlay_shadow(b, p, radius, l.density, 1.0);
-            draw_panel(b, p, radius, l.density, self.overlay_glass.texture());
+            overlay_shadow(b, p, radius, l.unit, 1.0);
+            draw_panel(b, p, radius, l.unit, self.overlay_glass.texture());
             match self.shown_overlay {
                 Page::Panel => self.quick.draw(b, t, l, p, &self.clock, None),
                 Page::Options => self.options.draw(b, t, l, p, None),
