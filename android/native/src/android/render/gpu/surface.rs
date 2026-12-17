@@ -1,11 +1,16 @@
+#[cfg(debug_assertions)]
 use super::{install_panic_hook, log};
 use jni::JNIEnv;
 use jni::objects::JObject;
 use std::ffi::c_void;
 use std::future::Future;
+#[cfg(debug_assertions)]
 use std::ptr::NonNull;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(debug_assertions)]
+use std::sync::Mutex;
 use std::task::{Context, Poll, Wake, Waker};
+#[cfg(debug_assertions)]
 use wgpu::rwh::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
 #[link(name = "android")]
@@ -68,6 +73,7 @@ pub(super) fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
+#[cfg(debug_assertions)]
 struct Session {
     _instance: wgpu::Instance,
     surface: wgpu::Surface<'static>,
@@ -80,6 +86,7 @@ struct Session {
     _window: NativeWindow,
 }
 
+#[cfg(debug_assertions)]
 fn create_session(
     env: &JNIEnv<'_>,
     surface_object: &JObject<'_>,
@@ -178,6 +185,7 @@ fn create_session(
     Ok(session)
 }
 
+#[cfg(debug_assertions)]
 const CLEAR: wgpu::Color = wgpu::Color {
     r: 0.0,
     g: 0.0,
@@ -185,6 +193,7 @@ const CLEAR: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
+#[cfg(debug_assertions)]
 fn clear_frame(session: &Session) -> Result<(), String> {
     let mut reconfigured = false;
     let frame = loop {
@@ -244,6 +253,7 @@ fn clear_frame(session: &Session) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(debug_assertions)]
 fn probe_one(
     env: &JNIEnv<'_>,
     surface: &JObject<'_>,
@@ -268,8 +278,10 @@ fn probe_one(
     Ok(info)
 }
 
+#[cfg(debug_assertions)]
 static SELECTED: Mutex<Option<u32>> = Mutex::new(None);
 
+#[cfg(debug_assertions)]
 pub(super) fn probe_all(
     env: &JNIEnv<'_>,
     surface: &JObject<'_>,
@@ -303,19 +315,23 @@ pub(super) fn probe_all(
     lines.join("\n")
 }
 
+#[cfg(debug_assertions)]
 struct LifecycleStats {
     attaches: u32,
     detaches: u32,
     failures: u32,
 }
 
+#[cfg(debug_assertions)]
 static LIFECYCLE: Mutex<Option<Session>> = Mutex::new(None);
+#[cfg(debug_assertions)]
 static STATS: Mutex<LifecycleStats> = Mutex::new(LifecycleStats {
     attaches: 0,
     detaches: 0,
     failures: 0,
 });
 
+#[cfg(debug_assertions)]
 fn chosen_backends() -> wgpu::Backends {
     SELECTED
         .lock()
@@ -324,6 +340,7 @@ fn chosen_backends() -> wgpu::Backends {
         .unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::GL)
 }
 
+#[cfg(debug_assertions)]
 pub(super) fn lifecycle_attach(
     env: &JNIEnv<'_>,
     surface: &JObject<'_>,
@@ -368,6 +385,7 @@ pub(super) fn lifecycle_attach(
     }
 }
 
+#[cfg(debug_assertions)]
 pub(super) fn lifecycle_detach() {
     let previous = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(session) = previous {
@@ -385,6 +403,7 @@ pub(super) fn lifecycle_detach() {
     }
 }
 
+#[cfg(debug_assertions)]
 pub(super) fn lifecycle_state() -> String {
     let stats = STATS.lock().unwrap_or_else(|e| e.into_inner());
     format!(

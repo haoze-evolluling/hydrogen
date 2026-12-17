@@ -19,7 +19,9 @@ use chrome::ClockText;
 use home::Page;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
-use jni::sys::{jboolean, jbyteArray, jfloat, jint, jlong, jobjectArray};
+#[cfg(debug_assertions)]
+use jni::sys::jbyteArray;
+use jni::sys::{jboolean, jfloat, jint, jlong, jobjectArray};
 use scene::Scene;
 use std::cell::RefCell;
 use std::ptr::null_mut;
@@ -38,6 +40,7 @@ fn with_scene<T>(work: impl FnOnce(&mut Scene) -> T) -> T {
     with_render(|scene, _| work(scene))
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreated(
     mut env: JNIEnv<'_>,
@@ -109,6 +112,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceDestroy
 }
 
 /// Off-screen wgpu test entry: installs an off-screen runtime (no Surface).
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_createOffscreen(
     mut env: JNIEnv<'_>,
@@ -124,6 +128,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_createOffscree
 
 /// Test-only: drop input state left by the previous instrumented test so each
 /// off-screen scene sequence starts from the same state as a fresh process.
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_resetSceneState<'local>(
     mut env: JNIEnv<'local>,
@@ -140,6 +145,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_resetSceneStat
 
 /// Read back the off-screen target, top-left origin, same coordinate
 /// convention as the rest of the renderer (RGBA8, no padding).
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_readPixels(
     mut env: JNIEnv<'_>,

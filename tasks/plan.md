@@ -53,7 +53,7 @@
 - [x] Task 8: 应用磁贴位图按需加载
 - [x] Task 9: 删除空实现的磁贴批次上传
 - [x] Task 10: 清理 GPU 死代码并移除模块级 allow
-- [ ] Task 11: 将测试专用 GPU 探针与自检移出 Release
+- [x] Task 11: 将测试专用 GPU 探针与自检移出 Release
 - [ ] Task 12: Dock 槽位上限单一来源
 
 ### Checkpoint: Phase 3

@@ -255,14 +255,14 @@
 **Description:** `gpu/selftest.rs`（780 行）、`gpu/surface.rs` 中的探针会话代码，以及 `gpu/mod.rs:130-265` 的 `SurfaceProbeNative_*`/`GpuPhaseOneNative_*` JNI 导出只在 `androidTest` 使用，却无条件编译进 `libhydrogen.so`。把 `mod selftest`、这些 JNI 导出、`surface.rs` 中仅探针使用的 `Session`/`create_session`/`clear_frame`/`probe_*`/`lifecycle_*` 用 `#[cfg(debug_assertions)]` 包住（保留生产使用的 `NativeWindow` 与 `block_on`）；同时把仅设备测试使用的 `install_offscreen`、`read_offscreen_pixels`（`runtime.rs:291-347`）、`GpuRuntime::offscreen_target` 分支、`TextureStore::read_pixels`、`GpuContext::is_device_lost`、`GpuError::needs_surface_recreate` 与 `render.rs` 的 `createOffscreen`/`readPixels`/`resetSceneState`/旧 `surfaceCreated` 入口置于同一 cfg 下。
 
 **Acceptance criteria:**
-- [ ] Debug 构建（`cargo build`）保留全部设备测试入口，全量 `connectedDebugAndroidTest` 通过
-- [ ] Release 构建（`cargo ndk ... build --release`）的 `libhydrogen.so` 不再导出 `Java_com_hydrogen_launcher_render_SurfaceProbeNative_*` 与 `Java_com_hydrogen_launcher_render_GpuPhaseOneNative_*` 符号，也不再包含 `install_offscreen`/`read_offscreen_pixels`
-- [ ] `NativeBridge.kt` 的外部声明与签名不变，Debug 设备测试无需改动；Release 编译无 dead_code 告警
+- [x] Debug 构建（`cargo build`）保留全部设备测试入口，全量 `connectedDebugAndroidTest` 通过
+- [x] Release 构建（`cargo ndk ... build --release`）的 `libhydrogen.so` 不再导出 `Java_com_hydrogen_launcher_render_SurfaceProbeNative_*` 与 `Java_com_hydrogen_launcher_render_GpuPhaseOneNative_*` 符号，也不再包含 `install_offscreen`/`read_offscreen_pixels`
+- [x] `NativeBridge.kt` 的外部声明与签名不变，Debug 设备测试无需改动；Release 编译无 dead_code 告警
 
 **Verification:**
-- [ ] Tests pass: `cd android && .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleRelease -PabiFilters=x86_64`；用 NDK `llvm-nm -D --defined-only` 检查 `libhydrogen.so` 无探针/自检符号，体积较修改前减小
-- [ ] Manual check: Release APK 安装到模拟器启动桌面、进入应用库与面板正常
+- [x] Tests pass: `cd android && .\gradlew.bat connectedDebugAndroidTest -PabiFilters=x86_64`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleRelease -PabiFilters=x86_64`；用 NDK `llvm-nm -D --defined-only` 检查 `libhydrogen.so` 无探针/自检符号，体积较修改前减小
+- [x] Manual check: Release APK 安装到模拟器启动桌面、进入应用库与面板正常
 
 **Dependencies:** Task 10（避免删除与 cfg 交叉）
 

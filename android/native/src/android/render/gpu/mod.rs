@@ -8,6 +8,7 @@ mod error;
 mod frame;
 mod pipeline;
 mod runtime;
+#[cfg(debug_assertions)]
 mod selftest;
 mod shader;
 mod surface;
@@ -20,15 +21,18 @@ pub use error::FrameOutcome;
 pub use frame::{GlassBlurDraw, GlassCropDraw, GlassSurfaceDraw, TileBakeDraw};
 pub use pipeline::BatchVertex;
 pub use runtime::{
-    begin_frame, discard_frame, install_offscreen, install_surface, read_offscreen_pixels, resize,
-    shutdown, submit_frame, with_runtime,
+    begin_frame, discard_frame, install_surface, resize, shutdown, submit_frame, with_runtime,
 };
+#[cfg(debug_assertions)]
+pub use runtime::{install_offscreen, read_offscreen_pixels};
 pub use target::RenderTarget;
 pub use uniform::{GlassBlurUniform, GlassCropUniform, GlassSurfaceUniform, TileUniform};
 
+#[cfg(debug_assertions)]
 use crate::android::call;
 use jni::JNIEnv;
 use jni::objects::JObject;
+#[cfg(debug_assertions)]
 use jni::sys::{jboolean, jbyteArray, jint, jstring};
 use std::ffi::c_char;
 
@@ -116,6 +120,7 @@ pub fn glass_capabilities() -> (bool, bool) {
         .unwrap_or((false, false))
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeProbeAll<'local>(
     mut env: JNIEnv<'local>,
@@ -132,6 +137,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativePr
     })
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeLifecycleAttach<
     'local,
@@ -147,6 +153,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeLi
     })
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeLifecycleDetach(
     mut env: JNIEnv<'_>,
@@ -158,6 +165,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeLi
     });
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeLifecycleState<
     'local,
@@ -171,12 +179,14 @@ extern "system" fn Java_com_hydrogen_launcher_render_SurfaceProbeNative_nativeLi
     })
 }
 
+#[cfg(debug_assertions)]
 fn report_string(env: &mut JNIEnv<'_>, report: String) -> jstring {
     env.new_string(report)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeContextSelfTest<
     'local,
@@ -190,6 +200,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeCon
     })
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeContextLifecycle<
     'local,
@@ -209,6 +220,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeCon
     })
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeShaderSelfTest<
     'local,
@@ -222,6 +234,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeSha
     })
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeTextureSelfTest<
     'local,
@@ -235,6 +248,7 @@ extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeTex
     })
 }
 
+#[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_GpuPhaseOneNative_nativeBatchWgpu<'local>(
     mut env: JNIEnv<'local>,

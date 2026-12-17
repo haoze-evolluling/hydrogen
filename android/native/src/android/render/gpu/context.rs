@@ -28,7 +28,7 @@ pub struct GpuContext {
     size: Size,
     limits: wgpu::Limits,
     info: wgpu::AdapterInfo,
-    device_lost: Arc<Mutex<Option<String>>>,
+    _device_lost: Arc<Mutex<Option<String>>>,
     // Must be declared after `surface`: Rust drops fields in declaration order,
     // so the wgpu Surface is released before the ANativeWindow reference.
     _window: Option<NativeWindow>,
@@ -220,13 +220,14 @@ impl GpuContext {
             size,
             limits,
             info,
-            device_lost: lost,
+            _device_lost: lost,
             _window: Some(window),
         })
     }
 
     /// Off-screen context for tests and frame baking. No surface is involved;
     /// the same adapter/device limits path as the production context is used.
+    #[cfg(debug_assertions)]
     pub fn offscreen(width: i32, height: i32) -> Result<Self, GpuError> {
         if width <= 0 || height <= 0 {
             return Err(GpuError::invalid_size(width, height));
@@ -267,7 +268,7 @@ impl GpuContext {
             size,
             limits,
             info,
-            device_lost: lost,
+            _device_lost: lost,
             _window: None,
         })
     }
@@ -280,10 +281,12 @@ impl GpuContext {
         &self.queue
     }
 
+    #[cfg(debug_assertions)]
     pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
         &self.info
     }
 
+    #[cfg(debug_assertions)]
     pub fn limits(&self) -> &wgpu::Limits {
         &self.limits
     }
@@ -296,12 +299,14 @@ impl GpuContext {
         self.size
     }
 
+    #[cfg(debug_assertions)]
     pub fn surface_config(&self) -> Option<&wgpu::SurfaceConfiguration> {
         self.config.as_ref()
     }
 
+    #[cfg(debug_assertions)]
     pub fn is_device_lost(&self) -> bool {
-        self.device_lost
+        self._device_lost
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .is_some()

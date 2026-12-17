@@ -28,6 +28,7 @@ pub enum GpuErrorKind {
     /// The requested operation is not supported by this context.
     Unsupported,
     /// Anything else; the message carries the detail.
+    #[cfg(debug_assertions)]
     Other,
 }
 
@@ -70,6 +71,7 @@ impl GpuError {
 
     /// The caller must recreate the surface (or the whole context for a lost
     /// device) before drawing again.
+    #[cfg(debug_assertions)]
     pub fn needs_surface_recreate(&self) -> bool {
         matches!(self.kind, GpuErrorKind::SurfaceLost)
     }
@@ -78,7 +80,7 @@ impl GpuError {
     /// next one present once the surface comes back. Never fatal for the
     /// renderer; `SurfaceLost` recovers from the next `SurfaceHolder` callback.
     pub fn is_surface_skip(&self) -> bool {
-        self.is_retryable() || self.needs_surface_recreate()
+        self.is_retryable() || matches!(self.kind, GpuErrorKind::SurfaceLost)
     }
 
     pub fn invalid_size(width: i32, height: i32) -> Self {

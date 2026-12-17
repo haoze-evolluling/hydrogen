@@ -166,10 +166,12 @@ impl Frame {
         self.commands.push(FrameCommand::GlassSurface(draw));
     }
 
+    #[cfg(debug_assertions)]
     pub fn command_count(&self) -> usize {
         self.commands.len()
     }
 
+    #[cfg(debug_assertions)]
     pub fn batch_draw_count(&self) -> usize {
         self.commands
             .iter()

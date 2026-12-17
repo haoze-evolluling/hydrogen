@@ -12,10 +12,10 @@ pub const TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub const ROW_ALIGNMENT: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 
 pub struct TextureEntry {
-    pub texture: wgpu::Texture,
+    pub _texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     pub bind_group: wgpu::BindGroup,
-    pub size: Size,
+    pub _size: Size,
     pub bytes: usize,
 }
 
@@ -102,14 +102,17 @@ impl TextureStore {
         &self.layout
     }
 
+    #[cfg(debug_assertions)]
     pub fn max_texture_dimension_2d(&self) -> u32 {
         self.max_dimension
     }
 
+    #[cfg(debug_assertions)]
     pub fn memory_bytes(&self) -> usize {
         self.memory_bytes
     }
 
+    #[cfg(debug_assertions)]
     pub fn contains(&self, handle: TextureHandle) -> bool {
         self.entries.contains_key(&handle)
     }
@@ -162,10 +165,10 @@ impl TextureStore {
         self.entries.insert(
             handle,
             TextureEntry {
-                texture,
+                _texture: texture,
                 view,
                 bind_group,
-                size,
+                _size: size,
                 bytes,
             },
         );
@@ -272,6 +275,7 @@ impl TextureStore {
     }
 
     /// Copy a texture back to CPU memory, top-down RGBA8 with no padding.
+    #[cfg(debug_assertions)]
     pub fn read_pixels(&self, handle: TextureHandle) -> Result<Vec<u8>, GpuError> {
         let entry = self.entries.get(&handle).ok_or_else(|| {
             GpuError::new(
@@ -280,7 +284,7 @@ impl TextureStore {
                 format!("unknown texture handle {handle}"),
             )
         })?;
-        let size = entry.size;
+        let size = entry._size;
         let row_bytes = size.width as usize * 4;
         let padded_row = align_up(row_bytes, ROW_ALIGNMENT as usize);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -296,7 +300,7 @@ impl TextureStore {
             });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &entry.texture,
+                texture: &entry._texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,

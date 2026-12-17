@@ -44,6 +44,7 @@ pub fn create_module(
 }
 
 /// Assemble a body with the generated theme constants and create its module.
+#[cfg(debug_assertions)]
 pub fn create_themed_module(
     device: &wgpu::Device,
     label: &str,
@@ -57,6 +58,7 @@ pub fn create_themed_module(
 
 /// Convenience for tests: parse generated WGSL with naga (the same parser wgpu
 /// uses) without needing a device.
+#[cfg(debug_assertions)]
 pub fn validate_wgsl(source: &str) -> Result<(), String> {
     wgpu::naga::front::wgsl::parse_str(source)
         .map(|_| ())

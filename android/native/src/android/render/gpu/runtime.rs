@@ -40,6 +40,7 @@ pub struct GpuRuntime {
     /// 1x1 opaque white texture used whenever a draw has no texture (handle 0).
     pub white: TextureHandle,
     /// Set for off-screen test contexts: the texture `submit_frame` renders into.
+    #[cfg(debug_assertions)]
     pub offscreen_target: Option<TextureHandle>,
     /// Last reason a frame was skipped, so repeated skips log once per change.
     skip_reason: Option<GpuErrorKind>,
@@ -114,6 +115,7 @@ impl GpuRuntime {
             frame: Frame::new(),
             vertex_buffer: None,
             white,
+            #[cfg(debug_assertions)]
             offscreen_target: None,
             skip_reason: None,
         })
@@ -161,9 +163,10 @@ impl GpuRuntime {
         if self.frame.is_empty() {
             return FrameOutcome::Presented;
         }
+        #[cfg(debug_assertions)]
         if let Some(target) = self.offscreen_target {
             let size = match self.textures.entry(target) {
-                Some(entry) => entry.size,
+                Some(entry) => entry._size,
                 None => {
                     log_error("submit frame: offscreen target was deleted");
                     self.frame.reset();
@@ -305,6 +308,7 @@ pub fn install_surface(
 }
 
 /// Install an off-screen runtime for device tests (`createOffscreen`).
+#[cfg(debug_assertions)]
 pub fn install_offscreen(width: i32, height: i32, sdk: i32) -> bool {
     shutdown();
     match GpuContext::offscreen(width, height) {
@@ -334,11 +338,12 @@ pub fn install_offscreen(width: i32, height: i32, sdk: i32) -> bool {
 
 /// Read back the off-screen target (top-down RGBA8), cropped to the given
 /// top-left-origin rectangle. Used by the device test harness.
+#[cfg(debug_assertions)]
 pub fn read_offscreen_pixels(x: i32, y: i32, width: i32, height: i32) -> Option<Vec<u8>> {
     with_runtime(|runtime| {
         let target = runtime.offscreen_target?;
         let entry = runtime.textures.entry(target)?;
-        let size = entry.size;
+        let size = entry._size;
         if x < 0
             || y < 0
             || width <= 0

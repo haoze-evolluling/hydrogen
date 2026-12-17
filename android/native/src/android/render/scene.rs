@@ -273,6 +273,7 @@ fn on(active: bool) -> f32 {
 }
 
 impl Scene {
+    #[cfg(debug_assertions)]
     pub fn init(&mut self, image: Size, stride: usize, rgba: &[u8], sdk: i32) -> bool {
         let _ = sdk;
         if image.width <= 0 || image.height <= 0 {
