@@ -89,14 +89,14 @@
 **Description:** `parse_latest`（`update.rs:63-89`）接受 `http://` 地址（第 80 行），无法解析的标签（`latest`、`0.2.x`）因 `is_newer` 返回 `false` 被当成 `UpToDate`；`UpdateClient.download`（`UpdateClient.kt:81`）同样允许 `http:`。改为下载地址只接受 `https://`，标签无法解析为数字点分段时返回 `ReleaseLookup::Failed`（如“最新版本号无效”），并更新主机测试。
 
 **Acceptance criteria:**
-- [ ] `parse_latest` 对 `http://` 下载地址返回 `Failed("安装包下载地址无效")`，`https://` 行为不变；`UpdateClient.download` 拒绝 `http:` 且提示仅支持 HTTPS
-- [ ] `parse_latest` 对 `tag_name` 为 `latest`、`0.2.x`、`v` 返回 `Failed`；`v0.2.0`、`0.2.0-beta`、`1.0.0.1` 与当前版本比较的行为不变
-- [ ] `update.rs` 主机测试覆盖以上两种情况；`UpdateReleaseTest` 仍通过
+- [x] `parse_latest` 对 `http://` 下载地址返回 `Failed("安装包下载地址无效")`，`https://` 行为不变；`UpdateClient.download` 拒绝 `http:` 且提示仅支持 HTTPS
+- [x] `parse_latest` 对 `tag_name` 为 `latest`、`0.2.x`、`v` 返回 `Failed`；`v0.2.0`、`0.2.0-beta`、`1.0.0.1` 与当前版本比较的行为不变
+- [x] `update.rs` 主机测试覆盖以上两种情况；`UpdateReleaseTest` 仍通过
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`
-- [ ] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
-- [ ] Manual check: 模拟器“检查更新”在无新版本与发现新版本时显示正常
+- [x] Tests pass: `cd android/native && cargo test --locked && cargo clippy --all-targets --locked`
+- [x] Build succeeds: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`
+- [x] Manual check: 模拟器“检查更新”在无新版本与发现新版本时显示正常
 
 **Dependencies:** None
 
@@ -112,13 +112,13 @@
 **Description:** `AppUpdateManager.check()`（`AppUpdateManager.kt:81-105`）在 `fetchLatest` 抛出非 `IOException` 时协程失败，`checking` 永远为 `true`，后续检查与自动检查都被挡住；`fetchLatest` 读取成功响应与 403 错误体都无上限（`UpdateClient.kt:38,46`）。改为用 `try/finally` 复位 `checking`（`CancellationException` 重新抛出），其他异常映射为 `UpdateState(stage = Failed, message = …)`；响应体改为 512 KB 上限的有界读取，超限返回失败文案。
 
 **Acceptance criteria:**
-- [ ] `fetchLatest` 抛出任何非取消异常时 `checking` 复位、状态进入 `Failed`，之后可再次触发检查
-- [ ] 成功响应与 403 错误体读取超过 512 KB 即中止并返回 `Failed`，不整段读入内存；`CancellationException` 不被吞
-- [ ] 正常检查、下载、安装流程与文案不变
+- [x] `fetchLatest` 抛出任何非取消异常时 `checking` 复位、状态进入 `Failed`，之后可再次触发检查
+- [x] 成功响应与 403 错误体读取超过 512 KB 即中止并返回 `Failed`，不整段读入内存；`CancellationException` 不被吞
+- [x] 正常检查、下载、安装流程与文案不变
 
 **Verification:**
-- [ ] Tests pass: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`（Kotlin 编译通过）
-- [ ] Manual check: 模拟器飞行模式下点“检查更新”，显示失败；恢复网络后再次点击可正常检查
+- [x] Tests pass: `cd android && .\gradlew.bat assembleDebug -PabiFilters=x86_64`（Kotlin 编译通过）
+- [x] Manual check: 模拟器飞行模式下点“检查更新”，显示失败；恢复网络后再次点击可正常检查
 
 **Dependencies:** Task 4（同改 `UpdateClient.kt`，顺序执行）
 
@@ -133,12 +133,12 @@
 **Description:** 为 `desktop/archive.rs` 增加 `#[cfg(test)] mod tests`：覆盖 `export`/`extract` 正常往返、缺少 `desktop.json`、配置引用不存在图稿、归档缺少图稿（`Incomplete backup`）、重复条目、非法条目名、超限配置/图稿与导出时图稿过大或缺失。使用 `std::env::temp_dir()` 下唯一目录并在结束时清理，不新增依赖。
 
 **Acceptance criteria:**
-- [ ] 上述正常与拒绝场景均有测试；每个测试自清理临时目录，可重复运行
-- [ ] 不新增依赖；`cargo test --locked` 通过且测试数量增加
+- [x] 上述正常与拒绝场景均有测试；每个测试自清理临时目录，可重复运行
+- [x] 不新增依赖；`cargo test --locked` 通过且测试数量增加
 
 **Verification:**
-- [ ] Tests pass: `cd android/native && cargo test --locked`
-- [ ] Build succeeds: `cd android/native && cargo clippy --all-targets --locked`
+- [x] Tests pass: `cd android/native && cargo test --locked`
+- [x] Build succeeds: `cd android/native && cargo clippy --all-targets --locked`
 
 **Dependencies:** None
 
@@ -152,11 +152,11 @@
 **Description:** README 第 72、118、217–218 行引用 `docs/ui-design.md`、`docs/rust-migration.md`、`docs/wgpu-migration.md`，`docs/` 已在 `3539ddb` 删除。删除这些链接与目录树条目（已确认删除，不恢复文档）。
 
 **Acceptance criteria:**
-- [ ] `grep -n "docs/" README.md` 无结果，且 README 无其他失效相对链接
-- [ ] 除删除的引用外 README 内容不变
+- [x] `grep -n "docs/" README.md` 无结果，且 README 无其他失效相对链接
+- [x] 除删除的引用外 README 内容不变
 
 **Verification:**
-- [ ] Manual check: 通读修改后的行文连贯，无残留空行或悬空括号
+- [x] Manual check: 通读修改后的行文连贯，无残留空行或悬空括号
 
 **Dependencies:** None
 
@@ -167,9 +167,9 @@
 
 ## Checkpoint: Phase 2
 
-- [ ] `cargo test --locked` 通过且测试数量增加（update.rs 与 archive.rs 新增用例）
-- [ ] 模拟器“检查更新”正常与失败路径可重试
-- [ ] `grep -n "docs/" README.md` 无结果
+- [x] `cargo test --locked` 通过且测试数量增加（update.rs 与 archive.rs 新增用例）
+- [x] 模拟器“检查更新”正常与失败路径可重试
+- [x] `grep -n "docs/" README.md` 无结果
 
 ## Phase 3: 内存与发布体积（Should fix + Nice to have）
 

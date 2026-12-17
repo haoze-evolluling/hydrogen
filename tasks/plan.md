@@ -37,16 +37,16 @@
 
 ### Phase 2: 更新流程、备份测试与文档（Should fix）
 
-- [ ] Task 4: 更新地址仅限 HTTPS，非数字标签报错
-- [ ] Task 5: 更新检查异常不卡死且响应体有界
-- [ ] Task 6: 备份归档主机测试
-- [ ] Task 7: 清理 README 失效 docs 引用
+- [x] Task 4: 更新地址仅限 HTTPS，非数字标签报错
+- [x] Task 5: 更新检查异常不卡死且响应体有界
+- [x] Task 6: 备份归档主机测试
+- [x] Task 7: 清理 README 失效 docs 引用
 
 ### Checkpoint: Phase 2
 
-- [ ] `cargo test --locked` 通过且测试数量增加（update.rs 与 archive.rs 新增用例）
-- [ ] 模拟器“检查更新”正常与失败路径可重试
-- [ ] `grep -n "docs/" README.md` 无结果
+- [x] `cargo test --locked` 通过且测试数量增加（update.rs 与 archive.rs 新增用例）
+- [x] 模拟器“检查更新”正常与失败路径可重试
+- [x] `grep -n "docs/" README.md` 无结果
 
 ### Phase 3: 内存与发布体积（Should fix + Nice to have）
 
