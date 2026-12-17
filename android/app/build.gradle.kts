@@ -132,6 +132,11 @@ android {
     }
 
     packaging {
+        // Store native libraries deflated in the APK to cut download size;
+        // Android extracts them on install.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 }
