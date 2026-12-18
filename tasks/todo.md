@@ -64,6 +64,6 @@
 **预计范围：** 中。
 
 ## 检查点
-- [ ] 基础模块完成后运行 Rust 与 Kotlin 检查。
-- [ ] Android 核心完成后运行 Rust 检查及 Debug 构建。
-- [ ] 全部完成后全仓扫描、差异审阅与中文 Conventional Commit。
+- [x] 基础模块完成后运行 Rust 与 Kotlin 检查。
+- [x] Android 核心完成后运行 Rust 检查及 Debug 构建。
+- [x] 全部完成后全仓扫描、差异审阅与中文 Conventional Commit。
