@@ -7,7 +7,6 @@ plugins {
     id("com.android.application")
 }
 
-// ---- Release signing (mirrors DITING) -------------------------------------
 val keystorePropertiesFile: File = rootProject.file("Hydrogen-keystore/key.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -46,11 +45,6 @@ val signDebugWithRelease: Boolean =
         it.isBlank() || it == "true" || it == "1"
     } ?: true
 
-// ---- ABIs ----------------------------------------------------------------
-// Release ships to TV boxes only, so it compiles ARM (64-bit and 32-bit) by
-// default; debug keeps every ABI so the x86_64 emulator can run device tests.
-// Override with -PabiFilters=arm64-v8a,x86_64, or -PabiFilters=all to build
-// every supported ABI.
 val releaseDefaultAbis: List<String> = listOf("arm64-v8a", "armeabi-v7a")
 val allAbis = releaseDefaultAbis + listOf("x86", "x86_64")
 val hydrogenNdkVersion = "28.2.13676358"
@@ -65,9 +59,6 @@ val requestedAbis = providers.gradleProperty("abiFilters").orNull?.let { value -
 val debugAbis = requestedAbis ?: allAbis
 val releaseAbis = requestedAbis ?: releaseDefaultAbis
 
-// ---- Version (single source of truth: android/gradle.properties) ----------
-// versionCode is derived from versionName as major*10000 + minor*100 + patch,
-// e.g. 0.3.0 -> 300, so bumping versionName is enough to bump the code.
 val hydrogenVersionName: String =
     providers.gradleProperty("hydrogen.versionName").get().trim()
 val hydrogenVersionCode: Int = run {
@@ -143,8 +134,6 @@ android {
     }
 
     packaging {
-        // Store native libraries deflated in the APK to cut download size;
-        // Android extracts them on install.
         jniLibs {
             useLegacyPackaging = true
         }
@@ -222,7 +211,6 @@ androidComponents {
     }
 }
 
-// Copy each assembled APK to outputs/apk/versioned/<type>/Hydrogen-<type>-v<version>.apk
 listOf("debug", "release").forEach { buildType ->
     val capitalized = buildType.replaceFirstChar { it.uppercase() }
     val copyTask = tasks.register<Copy>("copy${capitalized}ApkWithVersion") {
@@ -241,7 +229,6 @@ listOf("debug", "release").forEach { buildType ->
 
 dependencies {
     implementation("androidx.activity:activity:1.13.0") {
-        // NavigationEvent uses these annotations as binary metadata for Compose consumers.
         exclude(group = "androidx.compose.runtime", module = "runtime-annotation")
     }
     implementation("androidx.core:core-ktx:1.19.0")

@@ -1,6 +1,3 @@
-// 2D batch pipeline: same math as the legacy batch.vert + batch.frag, written
-// as one WGSL module. All positions are in physical pixels (origin top-left).
-
 struct BatchUniform {
     viewport: vec2<f32>,
     shift_y: f32,

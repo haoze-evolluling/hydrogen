@@ -56,11 +56,6 @@ internal class ProbeSurfaceView(context: Context) : SurfaceView(context), Surfac
     }
 }
 
-/**
- * Phase 0 Task 3 feasibility probe: proves that a Java Surface can become a
- * wgpu::Surface through ANativeWindow_fromSurface on this device, records both
- * candidate backends, and exercises 20 pause/resume style surface rebuilds.
- */
 class SurfaceProbeTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -87,8 +82,6 @@ class SurfaceProbeTest {
         assertTrue("surfaceCreated must precede any Surface: $before", before.contains("attaches=0"))
         assertTrue("before surfaceCreated there is no active surface", before.contains("active=false"))
 
-        // MainActivity is used only as an Activity shell. Its normal content is immediately
-        // replaced with ProbeSurfaceView, whose SurfaceHolder callbacks drive the probe.
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         var probeView: ProbeSurfaceView? = null
         try {
@@ -103,8 +96,6 @@ class SurfaceProbeTest {
             var sizedView = view
             val useSmallLayout = view.width > 2048 || view.height > 2048
             if (useSmallLayout) {
-                // wgpu Limits::downlevel_defaults() caps max_texture_dimension_2d at 2048.
-                // A 3000x2120 tablet screen is larger than that, so use a 1280x720 probe view.
                 val previousArrivals = SurfaceProbeTracker.arrivals.get()
                 scenario.onActivity { activity ->
                     val smaller = ProbeSurfaceView(activity)
@@ -136,7 +127,6 @@ class SurfaceProbeTest {
             val pureColor = Color.blue(center) > 150 && Color.red(center) < 150 && Color.green(center) < 150
             assertTrue("center pixel 0x%08x is not the expected blue clear".format(center), pureColor)
 
-            // The lifecycle sequence starts only after the backend probe has recorded SELECTED.
             SurfaceProbeTracker.armed = true
             assertTrue(
                 "initial lifecycle attach failed",

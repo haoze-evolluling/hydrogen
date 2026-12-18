@@ -14,14 +14,6 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.ceil
 
-/**
- * Task 17: re-runs the Task 1 performance measurements against the wgpu
- * off-screen harness with the same scene scripts and thresholds.
- *
- * The wgpu analogue of a fresh EGL context is a fresh `createOffscreen`
- * GpuContext. As in Task 1 the context setup is outside the timer: the timed
- * call is `NativeBridge.surfaceCreated(wallpaper, 33)`.
- */
 class WgpuAcceptanceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val out = File("/sdcard/Download/wgpu-baseline")

@@ -2,24 +2,16 @@
 setlocal EnableDelayedExpansion
 title Hydrogen APK Build Tool
 
-rem ================================================================
-rem  Hydrogen Android APK Build Tool
-rem  Interactive menu around gradlew assemble tasks.
-rem ================================================================
-
 cd /d "%~dp0"
 
-rem ---- Project checks ---------------------------------------------
 if not exist "gradlew.bat" goto ERR_NOT_PROJECT
 if not exist "app\build.gradle.kts" goto ERR_NOT_PROJECT
 where java >nul 2>&1
 if errorlevel 1 if not defined JAVA_HOME goto ERR_NO_JAVA
 
-rem ---- App version ------------------------------------------------
 set "APP_VERSION_NAME=unknown"
 for /f "tokens=2 delims==" %%A in ('findstr /b "hydrogen.versionName=" gradle.properties 2^>nul') do set "APP_VERSION_NAME=%%A"
 
-rem ---- Menu -------------------------------------------------------
 :CHOOSE_BUILD_TYPE
 cls
 echo ================================================================

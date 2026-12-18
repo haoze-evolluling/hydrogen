@@ -9,12 +9,6 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
-/**
- * Phase 1 Task 7: the wgpu 2D batch pipeline must match the GLES 3.0 baseline
- * of a deterministic composition (gradient, rounded shape, band, rounded
- * clip, uv crop, multi-texture run switching) within the confirmed threshold:
- * mean absolute channel difference <= 1/255, max channel difference <= 3/255.
- */
 class BatchParityTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val out = File(
@@ -26,7 +20,6 @@ class BatchParityTest {
     fun batchCompositionMatchesGlesReference() {
         val w = 240
         val h = 160
-        // Frozen GLES 3.0 reference captured before the Phase 2 GL removal.
         val reference = InstrumentationRegistry.getInstrumentation().context.assets
             .open("phase1-batch-gles.rgba").use { it.readBytes() }
         val actual = GpuPhaseOneNative.nativeBatchWgpu(w, h)

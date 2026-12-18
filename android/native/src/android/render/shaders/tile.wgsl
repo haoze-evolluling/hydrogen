@@ -1,6 +1,3 @@
-// Dock tile bake: WGSL port of the legacy tile.frag (panel.vert becomes
-// fullscreen.wgsl). Same maths, same theme constants.
-
 struct TileUniform {
     size: vec2<f32>,
     motion: vec2<f32>,

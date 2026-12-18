@@ -8,7 +8,6 @@ import com.hydrogen.launcher.data.BlurMode
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Checks that the Lucide icon textures reach the quick panel, top bar and dock tiles. */
 class IconRenderTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val width = 480

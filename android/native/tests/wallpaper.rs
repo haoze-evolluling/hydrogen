@@ -29,7 +29,6 @@ fn crops_the_same_wallpaper_region_as_the_surface_zooms_or_moves() {
     assert_rect_close(crop(panel, 1.0), Rect::new(0.25, 0.1, 0.5, 0.8));
     assert_rect_close(crop(panel, 2.0), Rect::new(0.375, 0.3, 0.25, 0.4));
 
-    // Sub-pixel zoom changes move the crop continuously instead of snapping to whole pixels.
     let start = crop(panel, 1.02);
     let nudged = crop(panel, 1.02001);
     assert_ne!(start, nudged);
@@ -46,7 +45,6 @@ fn crops_the_same_wallpaper_region_as_the_surface_zooms_or_moves() {
     assert_ne!(start, crop(panel, 1.07));
     assert_ne!(crop(panel, 1.02), crop(Rect { y: 22.0, ..panel }, 1.02));
 
-    // A panel at the wallpaper edge maps past UV 1.0; samplers clamp at the texture edge.
     assert_rect_close(
         crop(Rect::new(180.0, 190.0, 100.0, 20.0), 1.0),
         Rect::new(0.7, 0.95, 0.25, 0.1),

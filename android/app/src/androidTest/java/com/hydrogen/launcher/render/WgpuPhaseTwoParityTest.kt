@@ -14,18 +14,6 @@ import java.io.File
 import java.security.MessageDigest
 import kotlin.math.abs
 
-/**
- * Phase 2 parity check: the production wgpu path driven through the off-screen
- * harness must reproduce the Phase 0 GLES reference frames within the agreed
- * threshold (mean abs diff <= 1/255, max channel diff <= 3/255).
- *
- * The manifest hashes were regenerated after the Lucide icon migration and
- * the focus ring restyle (2026-12-17), and again after the visual parameters
- * (glass blur/lens, tile and panel shadows, glass rims, stroke feathering and
- * the top bar focus ring width) were unified to design units (2026-12-17),
- * which changed the frames containing dock tiles, panels, focus rings or
- * shadows; the remaining frames keep their previous hashes.
- */
 class WgpuPhaseTwoParityTest {
     internal var sdk: Int = 33
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -179,8 +167,6 @@ class WgpuPhaseTwoParityTest {
     private fun compareBytes(relative: String, bytes: ByteArray) {
         val referenceFile = File(baselineRoot, relative)
         if (!referenceFile.exists()) {
-            // Raw reference frames are not committed; the manifest is. A matching
-            // SHA-256 is exact byte parity (the threshold case is subsumed).
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { "%02x".format(it) }
             assertEquals("$relative sha256", expectedHashes[relative], digest)
@@ -206,8 +192,6 @@ class WgpuPhaseTwoParityTest {
 
     @Test
     fun hiResFramesMatchReference() {
-        // RenderBaselineTest captures the hi-res set after the 480x270 run;
-        // replay it first so the greeting state matches exactly.
         referenceFramesMatchWithinThreshold()
         val w = 1280
         val h = 720
@@ -246,8 +230,6 @@ class WgpuPhaseTwoParityTest {
     @Test
     fun referenceFramesMatchWithinThreshold() {
         NativeBridge.resetSceneState()
-        // Same warmup as RenderBaselineTest: one discarded approximate pass
-        // absorbs the greeting state before the recorded sequences.
         captureSequence(BlurMode.Approximate)
         for (mode in listOf(BlurMode.Approximate, BlurMode.Normal, BlurMode.Advanced)) {
             val shots = captureSequence(mode)

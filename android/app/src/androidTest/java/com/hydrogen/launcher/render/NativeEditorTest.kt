@@ -24,7 +24,7 @@ class NativeEditorTest {
         launcher.press(KeyEvent.KEYCODE_DPAD_CENTER, 600)
         launcher.expectPage(NativePage.Menu, "替换应用")
         launcher.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        launcher.press(KeyEvent.KEYCODE_DPAD_CENTER) // add after the selected application
+        launcher.press(KeyEvent.KEYCODE_DPAD_CENTER)
         launcher.expectPage(NativePage.Picker, "应用 1")
         launcher.press(KeyEvent.KEYCODE_DPAD_CENTER)
         launcher.expectPage(NativePage.Home, "应用 1")
@@ -42,7 +42,7 @@ class NativeEditorTest {
         launcher.press(KeyEvent.KEYCODE_DPAD_CENTER, 600)
         launcher.expectPage(NativePage.Menu, "替换应用")
         repeat(2) { launcher.press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        launcher.press(KeyEvent.KEYCODE_DPAD_CENTER) // move left, keep the menu on the edited slot
+        launcher.press(KeyEvent.KEYCODE_DPAD_CENTER)
         launcher.await("edited dock slot") { slots()[1] == DockSlot.AppEntry("test.2") }
         launcher.press(KeyEvent.KEYCODE_BACK)
         launcher.expectPage(NativePage.Home, "应用 2")

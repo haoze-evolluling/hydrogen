@@ -1,13 +1,5 @@
-//! Pure helpers for assembling WGSL shader sources from theme constants.
-//!
-//! Kept independent from the Android-only module tree so the generated text
-//! can be unit-tested on the host (`cargo test`) without a GPU.
-
 use std::fmt::Write;
 
-/// Generate WGSL `const` declarations for the same floats and packed RGB
-/// colours the old GLSL `style_defines` accepted. Numeric values are the same
-/// as the old `#define` text (`{value:?}` for floats; byte / 255 for colours).
 pub fn wgsl_consts(floats: &[(&str, f32)], colors: &[(&str, u32)]) -> String {
     let mut consts = String::new();
     for &(name, value) in floats {
@@ -24,7 +16,6 @@ pub fn wgsl_consts(floats: &[(&str, f32)], colors: &[(&str, u32)]) -> String {
     consts
 }
 
-/// Join generated theme constants with the WGSL body that uses them.
 pub fn with_consts(consts: &str, source: &str) -> String {
     let mut result = String::with_capacity(consts.len() + source.len() + 2);
     result.push_str(consts);
@@ -59,7 +50,6 @@ mod tests {
                 .unwrap();
             let number = line.split_once(" = ").unwrap().1;
             assert_eq!(parse_wgsl_scalar(number), value, "{name}");
-            // The old style_defines wrote exactly the same f32 Debug text.
             assert!(line.contains(&format!("{value:?}")));
         }
     }

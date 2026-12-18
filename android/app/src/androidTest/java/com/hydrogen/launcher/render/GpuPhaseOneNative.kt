@@ -2,7 +2,6 @@ package com.hydrogen.launcher.render
 
 import android.view.Surface
 
-/** JNI bridge used by the Phase 1 GPU infrastructure instrumented tests. */
 internal object GpuPhaseOneNative {
     init { System.loadLibrary("hydrogen") }
 

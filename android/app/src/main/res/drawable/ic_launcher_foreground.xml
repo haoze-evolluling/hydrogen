@@ -6,7 +6,6 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- The bezel and screen share corner centers for an even front-facing rim. -->
     <path android:name="glassEdge"
         android:pathData="M33,37 H75 C79.5,37 82,39.5 82,44 V64 C82,68.5 79.5,71 75,71 H33 C28.5,71 26,68.5 26,64 V44 C26,39.5 28.5,37 33,37 Z">
         <aapt:attr name="android:fillColor">

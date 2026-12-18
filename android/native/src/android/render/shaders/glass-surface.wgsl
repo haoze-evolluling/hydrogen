@@ -1,6 +1,3 @@
-// Glass surface without the API 33 liquid lens. WGSL port of the
-// non-LIQUID_LENS branch of glass-surface.frag.
-
 struct GlassSurfaceUniform {
     size: vec2<f32>,
     focus_x: f32,

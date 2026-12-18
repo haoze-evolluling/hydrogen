@@ -15,11 +15,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * Phase 2 Task 12 lifecycle check: moving the real Activity through
- * CREATED -> RESUMED destroys and recreates the SurfaceView surface and its
- * dedicated render thread twenty times without leaving the renderer dead.
- */
 class SurfaceLifecycleTest {
     @Test
     fun pauseAndResumeTwentyTimesKeepsRendering() {
@@ -85,7 +80,7 @@ class SurfaceLifecycleTest {
             assertFalse(thread.isAlive())
             assertEquals(listOf("attach-start", "attach-end", "cleanup"), events.toList())
             assertTrue("cleanup runs off the caller thread", cleanupThread.get() !== Thread.currentThread())
-            assertTrue(thread.quit(100L) {}) // already exited
+            assertTrue(thread.quit(100L) {})
         } finally {
             thread.quit(1_000L) {}
         }

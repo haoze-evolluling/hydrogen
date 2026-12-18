@@ -5,10 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * Phase 1 Task 5: TextureStore upload/readback, target attachment + sampling,
- * limit rejection and memory accounting.
- */
 class GpuTextureTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val out = File(
@@ -25,7 +21,6 @@ class GpuTextureTest {
     }
 }
 
-/** Phase 1 Task 6: WGSL module creation succeeds / broken WGSL returns None. */
 class GpuShaderTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val out = File(

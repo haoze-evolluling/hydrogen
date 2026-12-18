@@ -1,6 +1,3 @@
-// Glass crop: the wallpaper slice for a glass surface. WGSL port of
-// the legacy glass-crop.frag.
-
 struct GlassCropUniform {
     source: vec4<f32>,
     previous_source: vec4<f32>,
@@ -31,9 +28,6 @@ fn sample_wallpaper(
     if (uni.sample_footprint.x == 0.0) {
         return textureSampleLevel(image, image_sampler, at, 0.0).rgb;
     }
-    // Approximate glass downsamples the slice without a Gaussian pass, so one
-    // work texel stands for a reduction-wide pixel footprint. Average a 5x5
-    // grid across that footprint.
     let half_footprint = uni.sample_footprint * region.zw;
     var total = vec3<f32>(0.0);
     for (var y: i32 = 0; y < 5; y = y + 1) {

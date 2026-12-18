@@ -23,7 +23,6 @@ class LibraryScrollTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "library-scroll-${UUID.randomUUID()}").apply { mkdirs() }
         try {
-            // The renderer decodes tile artwork from these cache files on demand.
             fun art(name: String, color: Int): TileArt {
                 val bitmap = Bitmap.createBitmap(16, 10, Bitmap.Config.ARGB_8888)
                 bitmap.eraseColor(color)
@@ -32,7 +31,6 @@ class LibraryScrollTest {
                 }.toByteArray()
                 bitmap.recycle()
                 val file = File(directory, "$name.tile")
-                // No foreground layer: a zero length prefix followed by the background PNG.
                 file.outputStream().use {
                     it.write(byteArrayOf(0, 0, 0, 0))
                     it.write(png)
@@ -69,7 +67,6 @@ class LibraryScrollTest {
         }
     }
 
-    // Check drawn artwork. Focus and accessibility nodes can exist while a cell is transparent.
     private fun expectTiles(launcher: LauncherDevice, color: Int, timeout: Long, description: String) {
         val deadline = SystemClock.uptimeMillis() + timeout
         var bestCoverage = 0f
@@ -95,9 +92,6 @@ class LibraryScrollTest {
         fail("$description should already be drawn (coverage $bestCoverage)")
     }
 
-    // The emulator's compositor remaps colors as out = 77 + 0.698 * in, so a
-    // saturated green reads near (77, 248, 77) and falls outside a +/-55 channel
-    // tolerance. Compare hue and saturation so drawn artwork is still recognized.
     private fun matchesColor(pixel: Int, color: Int): Boolean {
         val actual = FloatArray(3).also { Color.colorToHSV(pixel, it) }
         val expected = FloatArray(3).also { Color.colorToHSV(color, it) }

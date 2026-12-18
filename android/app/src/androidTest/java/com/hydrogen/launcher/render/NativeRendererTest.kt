@@ -49,7 +49,6 @@ class NativeRendererTest {
     @Test
     fun settingsAndNestedSettingsHideTheDesktopAndRestoreItOnBack() {
         val wallpaper = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
-        // The settings sheet spans 342dp; a taller viewport keeps it clear of the top bar and dock probes.
         val testHeight = 540
         try {
             withRenderer(wallpaper, h = testHeight) { text ->
@@ -134,9 +133,9 @@ class NativeRendererTest {
                 assertEquals(0, frame() ushr 24)
                 NativeBridge.page(NativePage.Home.ordinal, -1, now)
                 key(KeyEvent.KEYCODE_DPAD_UP)
-                assertEquals(0, center(50)) // remembered clock, not settings
+                assertEquals(0, center(50))
                 assertEquals(1, frame() ushr 24)
-                assertEquals(0, center(600)) // the unlock press cannot open anything on release
+                assertEquals(0, center(600))
                 now += 74999
                 assertEquals(0, frame() ushr 24)
                 now++
@@ -295,7 +294,7 @@ class NativeRendererTest {
                 val dock = NativeBridge.accessibilityNodes().single { it.editable && it.selected }
                 NativeBridge.click((dock.left + dock.right)/2f, (dock.top + dock.bottom)/2f, true, now); frame()
                 assertEquals(NativePage.Menu.ordinal, NativeBridge.currentPage())
-                assertEquals("添加应用", focus().label) // the built-in library cannot be replaced
+                assertEquals("添加应用", focus().label)
                 key(KeyEvent.KEYCODE_DPAD_CENTER); frame()
                 assertEquals(NativePage.Picker.ordinal, NativeBridge.currentPage())
                 key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -460,7 +459,6 @@ class NativeRendererTest {
         }
     }
 
-    // Recreate the wgpu off-screen context on the same thread (context-rebuild path).
     private fun withRenderer(
         wallpaper: Bitmap, sdk: Int = 33, w: Int = width, h: Int = height,
         exercise: (TextRasterizer) -> Unit,

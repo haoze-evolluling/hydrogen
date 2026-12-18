@@ -1,7 +1,4 @@
-// Glass surface with the API 33 liquid lens (the LIQUID_LENS variant).
-// Port of LiquidGlassEffectApi33.kt, adapted from Kyant0/AndroidLiquidGlass
-// (Apache 2.0) via ReSukiSU's Lens.kt. All lens distances are full-resolution
-// pixels. WGSL port of glass-surface.frag with LIQUID_LENS defined.
+// Adapted from Kyant0/AndroidLiquidGlass (Apache 2.0) via ReSukiSU's Lens.kt.
 
 struct GlassSurfaceUniform {
     size: vec2<f32>,

@@ -1,7 +1,3 @@
-// Fullscreen triangle shared by the tile bake and glass pipelines. The
-// replacement for the legacy `panel.vert`: one triangle covers the viewport
-// with uv (0, 0) at the top-left to match the renderer's screen convention.
-
 struct FullscreenOut {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,

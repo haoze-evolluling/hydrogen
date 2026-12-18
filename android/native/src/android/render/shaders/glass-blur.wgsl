@@ -1,10 +1,7 @@
-// Glass blur: separable Gaussian, 12 taps. WGSL port of glass-blur.frag.
-
 struct GlassBlurUniform {
     axis: vec2<f32>,
     center_weight: f32,
     _pad0: f32,
-    // WGSL uniform arrays have a 16-byte element stride: [offset, weight, 0, 0].
     taps: array<vec4<f32>, 6>,
 };
 

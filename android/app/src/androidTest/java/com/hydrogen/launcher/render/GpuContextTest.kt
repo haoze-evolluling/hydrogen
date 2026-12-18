@@ -25,10 +25,6 @@ internal class GpuContextSurfaceView(context: Context) : SurfaceView(context), S
     override fun surfaceDestroyed(holder: SurfaceHolder) {}
 }
 
-/**
- * Phase 1 Task 4: GpuContext creation/destruction (50 cycles), invalid sizes,
- * SurfaceConfiguration resize and retryable surface outcomes.
- */
 class GpuContextTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
