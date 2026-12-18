@@ -2,7 +2,6 @@ package com.hydrogen.launcher.data.updater
 
 import androidx.annotation.Keep
 
-/** A GitHub release whose APK is newer than the running build. */
 @Keep
 internal data class UpdateInfo(
     val version: String,
@@ -11,7 +10,6 @@ internal data class UpdateInfo(
     val releaseNotes: String,
 )
 
-/** Outcome of reading the latest-release document. */
 @Keep
 internal sealed interface ReleaseLookup {
     @Keep

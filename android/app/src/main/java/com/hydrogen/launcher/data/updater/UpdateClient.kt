@@ -9,11 +9,6 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 
-/**
- * Network side of the update flow, mirroring DITING's `UpdateApkDownloader`: a plain
- * HttpURLConnection with generous timeouts and a download that only replaces the previous package
- * once every byte has arrived.
- */
 internal object UpdateClient {
     private const val RELEASE_URL =
         "https://api.github.com/repos/haoze-evolluling/hydrogen/releases/latest"
@@ -23,10 +18,6 @@ internal object UpdateClient {
     private const val BODY_LIMIT_BYTES = 512 * 1024
     private const val USER_AGENT = "Hydrogen-Launcher"
 
-    /**
-     * Reads a response body in chunks and gives up past [BODY_LIMIT_BYTES], so a misbehaving server
-     * cannot stream an unbounded body into memory.
-     */
     private fun readBounded(input: InputStream, limit: Int = BODY_LIMIT_BYTES): String? {
         val body = ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
@@ -89,10 +80,6 @@ internal object UpdateClient {
         }
     }
 
-    /**
-     * Streams the APK into a temp file beside the target and renames it only after the byte count
-     * checks out, so a dropped connection never leaves a half package behind.
-     */
     fun download(
         url: String,
         directory: File,
@@ -106,7 +93,6 @@ internal object UpdateClient {
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("无法创建更新下载目录")
         }
-        // A previous process may have died mid-download; its temp file is never resumable.
         directory.listFiles { file -> file.name.endsWith(".part") }
             ?.forEach { runCatching { it.delete() } }
         val target = File(directory, fileName)
@@ -145,7 +131,6 @@ internal object UpdateClient {
             if (downloaded == 0L || (total > 0L && downloaded != total)) {
                 throw IOException("安装包下载不完整，请重试")
             }
-            // Both files live in the same directory; a rename publishes the new package at once.
             if ((target.exists() && !target.delete()) || !temp.renameTo(target)) {
                 throw IOException("无法保存更新包")
             }
