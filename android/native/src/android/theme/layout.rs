@@ -4,12 +4,11 @@ pub const REFERENCE_WIDTH: f32 = 1280.0;
 pub const REFERENCE_HEIGHT: f32 = 720.0;
 pub const MIN_UI_SCALE: f32 = 0.5;
 pub const MAX_UI_SCALE: f32 = 2.5;
-pub const TILE_ASPECT: f32 = 0.6; // height / width (5:3)
+pub const TILE_ASPECT: f32 = 0.6;
 pub const CONTINUOUS_CORNER: f32 = 0.6;
 pub const TILE_RADIUS_RATIO: f32 = 0.21;
 
 pub fn ui_scale(viewport: Size, density: f32) -> f32 {
-    // Retain px → dp → design scale for Android's font hinting.
     ((viewport.width as f32 / density) / REFERENCE_WIDTH)
         .min((viewport.height as f32 / density) / REFERENCE_HEIGHT)
         .clamp(MIN_UI_SCALE, MAX_UI_SCALE)

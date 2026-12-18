@@ -45,7 +45,7 @@ pub struct TextStyle {
     pub shadow: TextShadow,
 }
 
-const FONT_FAMILY: Option<&str> = None; // Android's default with system fallback.
+const FONT_FAMILY: Option<&str> = None;
 
 const fn text(sp: f32, weight: i32, tracking: f32) -> TextStyle {
     TextStyle {
