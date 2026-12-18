@@ -1,8 +1,3 @@
-//! Thread-local GPU runtime shared by the renderer (one per render thread).
-//!
-//! `GpuRuntime` owns the `GpuContext`, `TextureStore`, all pipelines and the
-//! dynamic uniform arenas. It also owns the `Frame` command list that the
-//! scene records into during one `Scene::frame` call, then submits once.
 
 use super::context::GpuContext;
 use super::error::{FrameOutcome, GpuError, GpuErrorKind};
@@ -27,7 +22,6 @@ pub struct GpuRuntime {
     pub batch_pipeline: BatchPipeline,
     pub tile_pipeline: TilePipeline,
     pub glass_pipelines: GlassPipelines,
-    /// One buffer backs all five dynamic-uniform arenas (one upload per frame).
     pub uniform_buffer: wgpu::Buffer,
     pub batch_arena: UniformArena,
     pub tile_arena: UniformArena,
@@ -35,14 +29,10 @@ pub struct GpuRuntime {
     pub blur_arena: UniformArena,
     pub surface_arena: UniformArena,
     pub frame: Frame,
-    /// Reused vertex staging buffer for the batch pipeline (grown on demand).
     pub vertex_buffer: Option<wgpu::Buffer>,
-    /// 1x1 opaque white texture used whenever a draw has no texture (handle 0).
     pub white: TextureHandle,
-    /// Set for off-screen test contexts: the texture `submit_frame` renders into.
     #[cfg(debug_assertions)]
     pub offscreen_target: Option<TextureHandle>,
-    /// Last reason a frame was skipped, so repeated skips log once per change.
     skip_reason: Option<GpuErrorKind>,
 }
 
@@ -155,10 +145,6 @@ impl GpuRuntime {
         result
     }
 
-    /// Submit the recorded frame to the surface (production) or the
-    /// off-screen target (tests). Never panics; a temporarily unavailable
-    /// surface yields [`FrameOutcome::Skipped`] and is only logged when the
-    /// skip reason changes, so continuous rendering does not flood logcat.
     pub fn submit_frame(&mut self) -> FrameOutcome {
         if self.frame.is_empty() {
             return FrameOutcome::Presented;
@@ -231,7 +217,6 @@ impl GpuRuntime {
         }
     }
 
-    /// Record a skipped frame, logging only when the skip reason changes.
     fn log_skip(&mut self, error: &GpuError) {
         let reason = error.kind();
         if self.skip_reason != Some(reason) {
@@ -251,13 +236,10 @@ thread_local! {
     static RUNTIME: RefCell<Option<GpuRuntime>> = const { RefCell::new(None) };
 }
 
-/// Access the current thread's GPU runtime. Returns None when no context is
-/// installed (e.g. before surfaceCreated).
 pub fn with_runtime<R>(work: impl FnOnce(&mut GpuRuntime) -> R) -> Option<R> {
     RUNTIME.with(|cell| cell.borrow_mut().as_mut().map(work))
 }
 
-/// Drop the current runtime (all GPU objects belong to the destroyed surface).
 pub fn shutdown() {
     RUNTIME.with(|cell| {
         cell.borrow_mut().take();
@@ -275,9 +257,6 @@ pub fn resize(width: i32, height: i32) -> bool {
     .unwrap_or(false)
 }
 
-/// Install the production runtime for a Java Surface. Returns false after
-/// logging when any wgpu creation step fails (the caller routes this to
-/// renderFailed()).
 pub fn install_surface(
     env: &JNIEnv<'_>,
     surface: &JObject<'_>,
@@ -307,7 +286,6 @@ pub fn install_surface(
     }
 }
 
-/// Install an off-screen runtime for device tests (`createOffscreen`).
 #[cfg(debug_assertions)]
 pub fn install_offscreen(width: i32, height: i32, sdk: i32) -> bool {
     shutdown();
@@ -336,8 +314,6 @@ pub fn install_offscreen(width: i32, height: i32, sdk: i32) -> bool {
     }
 }
 
-/// Read back the off-screen target (top-down RGBA8), cropped to the given
-/// top-left-origin rectangle. Used by the device test harness.
 #[cfg(debug_assertions)]
 pub fn read_offscreen_pixels(x: i32, y: i32, width: i32, height: i32) -> Option<Vec<u8>> {
     with_runtime(|runtime| {
@@ -368,22 +344,18 @@ pub fn read_offscreen_pixels(x: i32, y: i32, width: i32, height: i32) -> Option<
     .flatten()
 }
 
-/// Clear the pending frame command list at the start of a Scene::frame.
 pub fn begin_frame() {
     with_runtime(|runtime| {
         runtime.frame.reset();
     });
 }
 
-/// Drop a partially recorded frame after a failed Scene::frame.
 pub fn discard_frame() {
     with_runtime(|runtime| {
         runtime.frame.reset();
     });
 }
 
-/// Submit the frame recorded since `begin_frame`. Missing runtime context is
-/// fatal; a temporarily unavailable surface yields [`FrameOutcome::Skipped`].
 pub fn submit_frame() -> FrameOutcome {
     with_runtime(|runtime| runtime.submit_frame()).unwrap_or(FrameOutcome::Failed)
 }

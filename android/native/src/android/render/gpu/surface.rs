@@ -22,15 +22,12 @@ unsafe extern "C" {
     fn ANativeWindow_release(window: *mut c_void);
 }
 
-/// Owns the ANativeWindow reference returned by ANativeWindow_fromSurface.
 pub(super) struct NativeWindow(*mut c_void);
 
-// SAFETY: the pointer is only touched while the owning Mutex<Option<Session>> is locked.
 unsafe impl Send for NativeWindow {}
 
 impl NativeWindow {
     pub(super) fn from_surface(env: &JNIEnv<'_>, surface: &JObject<'_>) -> Result<Self, String> {
-        // SAFETY: JNIEnv and the Surface local reference are valid for this call.
         let ptr =
             unsafe { ANativeWindow_fromSurface(env.get_native_interface(), surface.as_raw()) };
         if ptr.is_null() {
@@ -47,7 +44,6 @@ impl NativeWindow {
 
 impl Drop for NativeWindow {
     fn drop(&mut self) {
-        // SAFETY: `self.0` came from ANativeWindow_fromSurface and is released once.
         unsafe { ANativeWindow_release(self.0) }
     }
 }
@@ -81,8 +77,6 @@ struct Session {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     adapter_info: wgpu::AdapterInfo,
-    // Declared last: Rust drops struct fields in declaration order, so the
-    // wgpu Surface goes away before the ANativeWindow reference is released.
     _window: NativeWindow,
 }
 
@@ -108,8 +102,6 @@ fn create_session(
         raw_window_handle: RawWindowHandle::AndroidNdk(handle),
         raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
     };
-    // SAFETY: the Java Surface and its ANativeWindow outlive the Surface; the
-    // session keeps the window reference alive after the wgpu Surface.
     let surface = unsafe { instance.create_surface_unsafe(target) }
         .map_err(|error| format!("create_surface: {error}"))?;
 
@@ -389,7 +381,6 @@ pub(super) fn lifecycle_attach(
 pub(super) fn lifecycle_detach() {
     let previous = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(session) = previous {
-        // Drop the wgpu Surface and its device before releasing the window.
         drop(session);
         let mut stats = STATS.lock().unwrap_or_else(|e| e.into_inner());
         stats.detaches += 1;

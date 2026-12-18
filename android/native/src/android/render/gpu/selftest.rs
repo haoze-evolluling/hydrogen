@@ -1,6 +1,3 @@
-//! Instrumented test entry points for the Phase 1 GPU infrastructure.
-//! These run the real wgpu device on the MuMu emulator and return a compact
-//! `RESULT=OK|FAIL` report that the Kotlin tests assert on.
 
 use super::context::GpuContext;
 use super::error::GpuErrorKind;
@@ -48,8 +45,6 @@ impl Checks {
     }
 }
 
-/// Off-screen-only context checks: invalid sizes, full-limit device creation
-/// and 50 create/destroy cycles.
 pub fn context_self_test() -> String {
     let mut c = Checks::new();
     let invalid_zero = GpuContext::offscreen(0, 64);
@@ -114,8 +109,6 @@ pub fn context_self_test() -> String {
     c.finish()
 }
 
-/// Surface-backed GpuContext checks: from_surface, config format, resize and
-/// 50 create/destroy cycles plus invalid-size handling.
 pub fn context_lifecycle(
     env: &JNIEnv<'_>,
     surface: &JObject<'_>,
@@ -298,7 +291,6 @@ pub fn texture_self_test() -> String {
         "max dimension from adapter limits",
     );
 
-    // 3x2 at stride 16 (width*4=12, padded to 256 for the copy).
     let mut padded = vec![0u8; 16 * 2];
     let values = [
         10u8, 20, 30, 255, 40, 50, 60, 200, 70, 80, 90, 128, 101, 102, 103, 104, 105, 106, 107,
@@ -334,7 +326,6 @@ pub fn texture_self_test() -> String {
         Err(e) => c.failures.push(format!("create_rgba 3x2: {e}")),
     }
 
-    // 5x3 at a non-aligned natural stride.
     let pixels = rgba_pixels(5, 3);
     match store.create_rgba(
         Size {
@@ -355,7 +346,6 @@ pub fn texture_self_test() -> String {
         Err(e) => c.failures.push(format!("create_rgba 5x3: {e}")),
     }
 
-    // create_target as color attachment, then sample it from a second pass.
     let target = match store.create_target(Size {
         width: 8,
         height: 8,
@@ -403,7 +393,6 @@ pub fn texture_self_test() -> String {
         "target clear colour readable",
     );
 
-    // Sample the target from a new pipeline in a later render pass.
     let dest = match store.create_target(Size {
         width: 8,
         height: 8,
@@ -506,7 +495,6 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
         );
     }
 
-    // Oversize rejection: exactly one over max_texture_dimension_2d.
     let too_wide = ctx.max_texture_dimension_2d() + 1;
     let before = store.memory_bytes();
     match store.create_rgba(
@@ -547,7 +535,6 @@ fn dest_len(store: &TextureStore, handle: u32) -> usize {
     store.entry(handle).map(|e| e.bytes).unwrap_or(0)
 }
 
-// ---- Batch parity: a deterministic composition using the real CPU builder ----
 
 const PARITY_W: i32 = 240;
 const PARITY_H: i32 = 160;
@@ -593,7 +580,6 @@ fn add_parity_main(
     tex_c: u32,
 ) {
     use crate::android::render::batch::Color;
-    // Vertical gradient covers the whole frame first.
     b.gradient(
         Rect::new(0.0, 0.0, PARITY_W as f32, PARITY_H as f32),
         true,
@@ -603,7 +589,6 @@ fn add_parity_main(
             (1.0, Color::rgb(0xd0a040, 0.35)),
         ],
     );
-    // Horizontal gradient with three stops.
     b.gradient(
         Rect::new(10.0, 110.0, 100.0, 30.0),
         false,
@@ -613,7 +598,6 @@ fn add_parity_main(
             (1.0, Color::rgb(0x0000ff, 0.9)),
         ],
     );
-    // Rounded shape plus a band around its outline.
     let rounded = Rect::new(24.0, 20.0, 90.0, 70.0);
     let outline = crate::geometry::smooth_rect(rounded, 16.0, 0.0);
     b.shape(rounded, &outline, Color::rgb(0xffeecc, 0.9), 0);
@@ -624,14 +608,12 @@ fn add_parity_main(
         |p| Color::rgb(0x3366ff, 0.4 + 0.4 * (p.x / PARITY_W as f32)),
         [1.0, 0.0],
     );
-    // Texture with a UV crop.
     b.rect_uv(
         Rect::new(130.0, 20.0, 64.0, 64.0),
         Color::texture(1.0),
         tex_c,
         Rect::new(0.25, 0.125, 0.5, 0.5),
     );
-    // Three alternating textures: exercises run splitting and re-binding.
     b.rect(
         Rect::new(130.0, 90.0, 30.0, 30.0),
         Color::texture(0.8),
@@ -683,7 +665,6 @@ const PARITY_CLIP: (f32, f32, f32, f32) = (50.0, 78.0, 96.0, 52.0);
 const PARITY_CLIP_RADIUS: f32 = 18.0;
 const PARITY_CLIP_OPACITY: f32 = 0.8;
 
-/// wgpu rendering of the same composition, off-screen.
 pub fn batch_wgpu(width: i32, height: i32) -> Option<Vec<u8>> {
     match batch_wgpu_result(width, height) {
         Ok(bytes) => Some(bytes),
@@ -718,8 +699,6 @@ fn batch_wgpu_result(width: i32, height: i32) -> Result<Vec<u8>, String> {
         let target = runtime.offscreen_target.ok_or("no offscreen target")?;
         let view = Size { width, height };
         let mut frame = Frame::new();
-        // Match the legacy pbuffer's initial transparent black destination so the
-        // alpha channel goes through the same one-minus-src-alpha accumulation.
         frame.clear([0.0, 0.0, 0.0, 0.0]);
         let main = build_parity_main(tex_a, tex_b, tex_c);
         super::batch::record_batch(

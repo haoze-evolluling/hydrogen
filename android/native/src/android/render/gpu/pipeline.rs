@@ -1,7 +1,3 @@
-//! Shared pipeline conventions and the wgpu 2D batch pipeline.
-//!
-//! Bind group 0 is the per-draw uniform (dynamic offset into `UniformArena`),
-//! bind group 1 is the per-texture pair supplied by `TextureStore`.
 
 use super::context::GpuContext;
 use super::shader;
@@ -10,7 +6,6 @@ use super::uniform::{
 };
 use std::mem;
 
-/// One vertex of the 2D batch: screen position, texture coordinate, colour.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct BatchVertex {
@@ -100,8 +95,6 @@ impl BatchPipeline {
     }
 }
 
-/// Build a fullscreen-triangle render pipeline: `fullscreen.wgsl` vertex
-/// stage, the supplied fragment module, no vertex buffer and no blending.
 fn fullscreen_pipeline(
     context: &GpuContext,
     label: &str,
@@ -155,7 +148,6 @@ fn fullscreen_vertex_module(device: &wgpu::Device) -> Option<wgpu::ShaderModule>
     )
 }
 
-/// Dock tile bake pipeline (Task 8): uniform + back texture + fore texture.
 pub struct TilePipeline {
     pipeline: wgpu::RenderPipeline,
 }
@@ -218,8 +210,6 @@ impl TilePipeline {
     }
 }
 
-/// The glass pipeline family (Task 9): crop, optional blur (sdk >= 31) and
-/// the surface variant (liquid lens only for sdk >= 33).
 pub struct GlassPipelines {
     pub crop: wgpu::RenderPipeline,
     pub blur: Option<wgpu::RenderPipeline>,
