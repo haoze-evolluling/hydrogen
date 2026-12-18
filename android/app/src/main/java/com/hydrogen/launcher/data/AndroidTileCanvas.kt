@@ -20,7 +20,6 @@ import android.os.Build
 import androidx.annotation.Keep
 import java.io.ByteArrayOutputStream
 
-/** Android rasterization and PNG codecs for the native tile generator. */
 @Keep
 internal object AndroidTileCanvas {
     @JvmStatic fun bitmap(width: Int, height: Int): Bitmap =

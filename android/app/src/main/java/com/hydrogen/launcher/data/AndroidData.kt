@@ -13,7 +13,6 @@ import androidx.annotation.Keep
 import java.io.File
 import java.io.IOException
 
-/** Framework operations used by the native catalogue and stores. */
 @Keep
 internal class AndroidData(private val context: Context) {
     private val pm get() = context.packageManager
@@ -51,7 +50,6 @@ internal class AndroidData(private val context: Context) {
         try {
             AtomicFile(File(context.cacheDir, name)).writeAtomically { it.write(contents.toByteArray()) }
         } catch (_: IOException) {
-            // A failed cache write does not affect the loaded app list.
         }
     }
 

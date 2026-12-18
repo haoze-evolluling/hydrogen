@@ -54,12 +54,10 @@ internal class ArtworkStore(private val context: Context) {
         }
     }
 
-    /** Decodes a downloaded file with the same limits as an imported wallpaper. */
     fun decodeWallpaper(file: File): Bitmap = decodeImage(file, cover = false)
 
     fun bingWallpaper(): Bitmap? = decodeSaved(bingFile.path)
 
-    /** Milliseconds since the Bing image was saved, or [Long.MAX_VALUE] when there is none. */
     fun bingAge(): Long = if (bingFile.isFile) System.currentTimeMillis() - bingFile.lastModified() else Long.MAX_VALUE
 
     fun saveBing(bitmap: Bitmap) {

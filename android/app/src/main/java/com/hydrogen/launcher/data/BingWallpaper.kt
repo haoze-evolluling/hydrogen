@@ -11,12 +11,9 @@ import java.net.UnknownHostException
 import java.util.Locale
 import javax.net.ssl.SSLException
 
-/** Fetches Bing's daily wallpaper; the caller decodes and caches the image through [ArtworkStore]. */
 internal object BingWallpaper {
-    /** An expected failure whose message can be shown to the user as is. */
     class Failure(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-    /** How long a downloaded image stays current before the launcher looks for a newer one. */
     const val REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val ARCHIVE_URL = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1"
     private const val JSON_LIMIT = 256 * 1024
@@ -25,11 +22,9 @@ internal object BingWallpaper {
     private const val READ_TIMEOUT_MS = 30_000
     private const val USER_AGENT = "Hydrogen-Launcher"
 
-    /** Chinese systems use Bing China; everything else follows the international feed. */
     fun market(locale: Locale = Locale.getDefault()): String =
         if (locale.language == "zh") "zh-CN" else "en-US"
 
-    /** Downloads today's image into [destination]; failures surface as user-facing [IOException]s. */
     fun download(destination: File): File = try {
         downloadImage(destination)
     } catch (error: UnknownHostException) {
