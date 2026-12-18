@@ -237,7 +237,6 @@ impl Greeting {
         let interval = (now - self.start) / 40000;
         let phrase = next as usize * 3 + (interval % 3) as usize;
         if resumed && !new_period && interval > 0 {
-            // The dark clock may have slept through one or more greeting changes.
             self.current = phrase;
             self.changed = self.start + interval * 40000;
             self.previous = (now - self.changed < motion::GREETING_FADE_IN_MS)

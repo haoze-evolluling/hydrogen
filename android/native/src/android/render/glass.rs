@@ -101,7 +101,6 @@ impl Glass {
     }
 
     fn crop(&mut self, wallpaper: u32, p: GlassParams) -> bool {
-        // Keep the Gaussian's three-sigma radius within the 12-tap half kernel.
         let radius = spec::BLUR_RADIUS_DP * p.unit;
         let sigma = radius * 0.57735 + 0.5;
         let approximate = p.blur_mode == BlurMode::Approximate;

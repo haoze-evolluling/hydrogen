@@ -86,9 +86,6 @@ struct Run {
     first: i32,
 }
 
-/// Painter-ordered triangles. Adjacent draws using one texture share one draw
-/// call. Pure CPU geometry: the wgpu command list is produced from snapshots
-/// by `gpu::batch::record_batch`.
 #[derive(Default)]
 pub struct Batch {
     vertices: Vec<Vertex>,
@@ -252,10 +249,6 @@ impl Batch {
         });
     }
 
-    /// Paints the band `band` relative to the outline along its normals
-    /// (negative offsets point inward). Both edges get a feather of at most
-    /// `pixel`, split evenly across the nominal boundary, so the 50% coverage
-    /// line stays where the band ends.
     pub fn stroke(
         &mut self,
         outline: &[Edge],
@@ -342,8 +335,6 @@ impl Batch {
     }
 }
 
-/// CPU snapshots consumed by the wgpu `gpu::batch::record_batch` bridge. The
-/// geometry stays owned by this file; only the plain vertex data crosses over.
 impl Batch {
     pub(crate) fn gpu_vertex_snapshot(&self) -> Vec<BatchVertex> {
         self.vertices

@@ -29,7 +29,6 @@ pub fn container_bounds(from: Rect, to: Rect, progress: f32) -> Rect {
     )
 }
 
-/// Closed form of a unit-mass damped spring, preserving velocity on remote repeats.
 #[derive(Clone, Copy, Default)]
 pub struct Spring {
     pub value: f32,

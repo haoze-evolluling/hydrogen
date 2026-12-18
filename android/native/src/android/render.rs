@@ -27,7 +27,6 @@ use std::cell::RefCell;
 use std::ptr::null_mut;
 use text::{TextCache, TextMode, TextPainter};
 
-// The renderer state belongs to a single dedicated render thread.
 thread_local! {
     static RENDER: RefCell<(Scene, TextCache)> = RefCell::new((Scene::default(), TextCache::default()));
 }
@@ -51,7 +50,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreated
     call(&mut env, 0, |env| {
         Ok(bitmap::with_rgba(env, &wallpaper, |w, h, stride, rgba| {
             with_render(|scene, text| {
-                // The previous cache belongs to the old GPU context.
                 *text = TextCache::default();
                 scene.init(
                     Size {
@@ -69,7 +67,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreated
     })
 }
 
-/// Production surface path: a Java `Surface` becomes the wgpu swap chain.
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceCreatedSurface<'local>(
     mut env: JNIEnv<'local>,
@@ -111,7 +108,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_surfaceDestroy
     });
 }
 
-/// Off-screen wgpu test entry: installs an off-screen runtime (no Surface).
 #[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_createOffscreen(
@@ -126,8 +122,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_createOffscree
     })
 }
 
-/// Test-only: drop input state left by the previous instrumented test so each
-/// off-screen scene sequence starts from the same state as a fresh process.
 #[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_resetSceneState<'local>(
@@ -143,8 +137,6 @@ extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_resetSceneStat
     });
 }
 
-/// Read back the off-screen target, top-left origin, same coordinate
-/// convention as the rest of the renderer (RGBA8, no padding).
 #[cfg(debug_assertions)]
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_hydrogen_launcher_render_NativeBridge_readPixels(
