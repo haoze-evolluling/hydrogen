@@ -24,9 +24,9 @@
 - [x] Rust 主机测试和 Kotlin 编译通过。
 
 ### Phase 2: Android 核心与渲染
-- [ ] Task 4: 清理 Rust Android 数据、JNI 与平台适配模块（每个批次不超过 5 个文件）。
-- [ ] Task 5: 清理 Rust 渲染器与主题模块，按目录拆分为不超过 5 个文件的批次。
-- [ ] Task 6: 清理 Kotlin Activity、渲染线程、控制器、无障碍与文字栅格化模块（每个批次不超过 5 个文件）。
+- [x] Task 4: 清理 Rust Android 数据、JNI 与平台适配模块（每个批次不超过 5 个文件）。
+- [x] Task 5: 清理 Rust 渲染器与主题模块，按目录拆分为不超过 5 个文件的批次。
+- [x] Task 6: 清理 Kotlin Activity、渲染线程、控制器、无障碍与文字栅格化模块（每个批次不超过 5 个文件）。
 
 ### Checkpoint: Android 核心
 - [ ] Rust crate 检查通过，Android Debug 构建通过。
