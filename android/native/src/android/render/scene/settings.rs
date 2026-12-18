@@ -149,7 +149,6 @@ impl Scene {
                     self.settings_scroll.truncate(to - 1);
                     self.options.index
                 };
-                // The app menu owns cover textures and routes outside the settings stack.
                 if previous.cover == 0 {
                     self.card_transition = Some(CardTransition::new(
                         PreviousPanel::Options(Box::new(std::mem::take(&mut previous))),
@@ -158,8 +157,6 @@ impl Scene {
                     ));
                 }
             } else if replace && page == Page::Options && from == to && previous.cover == 0 {
-                // A screen swapped in place (e.g. the Bing loading row becoming the
-                // preview) morphs from the panel it replaces instead of cutting.
                 self.options.first = 0;
                 let anchor = previous.index.max(0);
                 self.card_transition = Some(CardTransition::new(
@@ -258,7 +255,6 @@ impl Scene {
             params.source =
                 wallpaper_region_uv(self.image, l.viewport, bounds, self.wallpaper_zoom);
             params.radius = radius;
-            // Keep the framebuffer allocation at the child's settled size throughout the move.
             params.buffer = Size {
                 width: child.w as i32,
                 height: child.h as i32,

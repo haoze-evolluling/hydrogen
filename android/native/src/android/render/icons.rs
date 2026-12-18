@@ -1,7 +1,3 @@
-//! Lucide icon path data (https://lucide.dev, ISC license; see THIRD_PARTY_NOTICES.md).
-//!
-//! Paths are vendored from `lucide-static` 1.93.0, normalized to the 24x24
-//! viewBox and rasterized through Android Canvas in `TextRasterizer`.
 
 use super::batch::{Batch, Color};
 use crate::geometry::Rect;

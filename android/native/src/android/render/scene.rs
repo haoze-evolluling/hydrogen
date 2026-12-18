@@ -231,7 +231,6 @@ fn shadow(batch: &mut Batch, mut bounds: Rect, radius: f32, drop: f32, spread: f
 }
 
 pub(super) fn rim(batch: &mut Batch, r: Rect, path: &[Edge], unit: f32, press: f32, opacity: f32) {
-    // Split vertical edges at the two internal gradient stops.
     let mut colors = effects::GLASS_RIM;
     colors[0].1 += effects::GLASS_RIM_PRESS * press;
     let stops = alpha_stops(color::WHITE, colors, opacity);
@@ -285,8 +284,6 @@ impl Scene {
         self.wallpaper(image, stride, rgba, false)
     }
 
-    /// Reset every GPU-owned name after a new context was installed (the
-    /// wgpu runtime itself is already fresh). Input state is kept.
     pub fn reset_context(&mut self, width: i32, height: i32) -> bool {
         if width <= 0 || height <= 0 {
             return false;
@@ -534,9 +531,6 @@ impl Scene {
         }
         self.ambient.clear();
         if self.ambient_alpha.value > 0.0 {
-            // The emulator's host GL path drops the first run of this batch.
-            // Reserve it with an invisible quad from another texture so the
-            // ambient background keeps its own draw.
             let guard = if self.dark_clock { self.wallpaper } else { 0 };
             self.ambient.rect(
                 Rect::new(0.0, 0.0, 0.0, 0.0),
@@ -787,7 +781,6 @@ impl Scene {
             && self.ambient_alpha.value == 1.0
             && self.wallpaper_transition.is_none()
         {
-            // The next frame can be a minute away. Start a wake animation at its first frame.
             self.previous = -1;
             reply | STATIC_CLOCK
         } else {

@@ -98,8 +98,6 @@ fn grid_scissor(g: &Grid, l: &Layout, viewport: Size, shift: f32) -> Option<[u32
     if height == 0 || viewport.width <= 0 {
         return None;
     }
-    // GL's scissor origin is bottom-left; wgpu's is top-left. The GL rect
-    // (0, H-bottom, w, bottom-top) is exactly (0, top, w, bottom-top) here.
     Some([0, top as u32, viewport.width as u32, height as u32])
 }
 
@@ -151,8 +149,6 @@ impl Scene {
             focus_alpha: on(quick),
             press: 0.0,
             blur_mode,
-            // Panels cover bright wallpapers, so they wash darker than the
-            // dock to keep white labels readable.
             dim: glass::PANEL_DIM,
         }
     }

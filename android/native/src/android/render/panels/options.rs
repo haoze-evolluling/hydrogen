@@ -106,7 +106,6 @@ impl OptionsPanel {
             .clamp((self.index - MAX_ROWS + 1).max(0), self.index.max(0));
         let mut end = first;
         let mut used = 0.0;
-        // Count a trailing gap so inserting and removing a row use identical measures.
         let limit = available + gap;
         while end < count && end - first < MAX_ROWS {
             let next = height_at(end) + gap;
