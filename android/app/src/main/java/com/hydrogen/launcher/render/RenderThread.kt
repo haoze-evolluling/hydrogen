@@ -5,14 +5,6 @@ import android.os.Looper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * Dedicated render thread with its own Looper. Every renderer entry point runs
- * on this thread, mirroring the retired view's dedicated render thread model.
- *
- * One instance drives one Java thread. [quit] queues cleanup on that thread and
- * waits for it, but never forgets a thread that is still busy: [isAlive] and
- * [awaitExit] keep reporting it until its looper has returned.
- */
 internal class RenderThread(
     private val name: String,
     private val onExit: (RenderThread) -> Unit = {},
@@ -31,7 +23,6 @@ internal class RenderThread(
 
     fun isAlive(): Boolean = synchronized(lock) { thread?.isAlive == true }
 
-    /** Start the looper thread and flush anything queued before it existed. */
     fun start() {
         val ready = CountDownLatch(1)
         synchronized(lock) {
@@ -68,7 +59,6 @@ internal class RenderThread(
         }
     }
 
-    /** Queue a runnable on the render thread; queued until [start] if needed. */
     fun post(runnable: Runnable) {
         synchronized(lock) {
             val current = handler
@@ -89,12 +79,6 @@ internal class RenderThread(
         }
     }
 
-    /**
-     * Queue [cleanup] in order with every task already posted, then stop the
-     * looper once it has run. Waits up to [timeoutMs] for the thread to exit.
-     * Returns false when the thread is still alive; its state is kept so the
-     * queued tasks still run in order and it exits on its own afterwards.
-     */
     fun quit(timeoutMs: Long = QUIT_TIMEOUT_MS, cleanup: Runnable): Boolean {
         val target = synchronized(lock) { thread } ?: return true
         if (!target.isAlive) return true
@@ -108,7 +92,6 @@ internal class RenderThread(
         return awaitExit(target, timeoutMs)
     }
 
-    /** Wait up to [timeoutMs] for the thread to exit; true when it has finished. */
     fun awaitExit(timeoutMs: Long = QUIT_TIMEOUT_MS): Boolean {
         val target = synchronized(lock) { thread } ?: return true
         return awaitExit(target, timeoutMs)

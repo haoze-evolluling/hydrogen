@@ -106,7 +106,6 @@ private fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** The first readable line of a release body, stripped of the usual Markdown prefix marks. */
 private fun firstNoteLine(notes: String): String =
     notes.lineSequence()
         .map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").trim() }

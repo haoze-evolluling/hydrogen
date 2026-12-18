@@ -20,7 +20,6 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
 
-/** Called on a GL texture-cache miss. Android shapes the entire line, including fallback fonts and bidi. */
 internal class TextRasterizer(private val resources: Resources) {
     @Keep
     fun rasterize(
@@ -29,7 +28,6 @@ internal class TextRasterizer(private val resources: Resources) {
         maxWidth: Int, maxLines: Int, metrics: IntArray,
     ): Bitmap {
         fun px(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
-        // Use Android font hinting and whole-pixel advances for static text.
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             density = resources.displayMetrics.density
             textSize = px(sp)
@@ -54,7 +52,6 @@ internal class TextRasterizer(private val resources: Resources) {
             textLocales = resources.configuration.locales
         }
         val lineBox = if (lineHeight > 0) ceil(px(lineHeight)).toInt() else 0
-        // Shadow distances arrive in device pixels.
         val shadowExtent = maxOf(shadowRadius * 1.5f, shadowRadius + maxOf(abs(shadowX), abs(shadowY)))
         val pad = ceil(shadowExtent).toInt() + 1
         if (shadowRadius > 0f) {
@@ -81,7 +78,6 @@ internal class TextRasterizer(private val resources: Resources) {
         }
     }
 
-    /** Rasterizes one Lucide path as a white alpha mask; the batch vertex color supplies the tint. */
     @SuppressLint("RestrictedApi")
     @Keep
     fun rasterizeIcon(pathData: String, viewBox: Float, strokeWidth: Float, sizePx: Int): Bitmap {
