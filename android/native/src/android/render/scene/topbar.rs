@@ -5,8 +5,6 @@ use crate::desktop::BlurMode;
 use crate::geometry::{Point, Rect, Size, wallpaper_region_uv};
 
 impl Scene {
-    /// The time and settings pills share the dock's glass so both sample the
-    /// wallpaper continuously, even on frames that keep the recorded batches.
     pub(super) fn prepare_top_glass(
         &mut self,
         text: &mut TextPainter<'_, '_>,
@@ -15,8 +13,6 @@ impl Scene {
     ) -> bool {
         let label = text.get(&self.clock.top, TOP_CLOCK);
         let l = &self.layout;
-        // The chrome batch slides up with the library page; when the library
-        // covers the home screen the pills stay at their resting position.
         let shift = if show_home {
             self.library * l.viewport.height as f32
         } else {

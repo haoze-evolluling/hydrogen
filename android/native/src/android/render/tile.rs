@@ -29,14 +29,10 @@ pub enum TileKind {
     App,
 }
 
-/// Outcome of loading a tile's cached artwork on demand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Attached {
-    /// The artwork textures are uploaded.
     Yes,
-    /// No cached artwork is available; the tile keeps its letter plate.
     Missing,
-    /// The upload failed; the caller retries on the next frame.
     Retry,
 }
 
@@ -128,9 +124,6 @@ impl Tile {
         self.baked_lift = -1.0;
     }
 
-    /// Decode the cached artwork at `path` and upload its textures. The
-    /// bitmaps stay owned by the shared 64-entry memory LRU, so a tile never
-    /// keeps Java heap alive on its own.
     pub fn attach_art(&mut self, env: &mut JNIEnv<'_>, path: &str) -> Attached {
         if path.is_empty() {
             return Attached::Missing;
@@ -281,7 +274,6 @@ impl TilePainter {
             size.height as f32,
         );
         let outline = smooth_rect(rect, rect.h * TILE_RADIUS_RATIO, CONTINUOUS_CORNER);
-        // Integrate a Gaussian across each row of the continuous outline.
         let cdf: Vec<_> = (-w..=w)
             .map(|i| 0.5 * (1.0 + unsafe { erff(i as f32 / (sigma * SQRT_2)) }))
             .collect();
@@ -321,8 +313,6 @@ impl TilePainter {
                 }
             }
         }
-        // Rgba8Unorm: (0, 0, 0, mask). The 2D batch multiplies colour by its
-        // alpha exactly like the old R8 + swizzle texture.
         let mut rgba = vec![0u8; (w * h * 4) as usize];
         for (index, value) in mask.into_iter().enumerate() {
             let alpha = (value * (spec::SHADOW_ALPHA * 255.0)).round() as u8;
@@ -400,9 +390,6 @@ impl TilePainter {
             );
         }
         if ring > 0.02 {
-            // Ring metrics are design dp so the ring keeps its ratio to the
-            // tile on every density. The 1 px antialias feather is compensated
-            // for the focus scale applied to the whole tile below.
             let width = spec::RING_WIDTH_DP * unit;
             let gap = spec::RING_GAP_DP * unit * (1.0 - spec::RING_GAP_EASE * (1.0 - ring));
             let pixel = 1.0 / tile.scale.value.max(0.5);

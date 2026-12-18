@@ -108,9 +108,6 @@ pub struct TextPainter<'env, 'local> {
 }
 
 impl TextPainter<'_, '_> {
-    /// Clear any Java exception left pending by an earlier rasterization call.
-    /// Returns `Err` (after logging) when an exception was pending or could
-    /// not be checked, so the caller degrades to an empty image.
     fn clear_failure(&mut self, operation: &str) -> Result<(), ()> {
         match self.env.exception_check() {
             Ok(false) => Ok(()),

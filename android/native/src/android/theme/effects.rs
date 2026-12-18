@@ -99,7 +99,6 @@ pub mod tile {
 }
 
 pub mod artwork {
-    // Bump when theme changes affect bitmaps baked to the disk cache.
     pub const CACHE_REVISION: u32 = 1;
     pub const CORNER_RATIO: f32 = 0.225;
     pub const GRADIENT_X: f32 = 0.40;

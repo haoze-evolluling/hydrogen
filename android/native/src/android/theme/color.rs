@@ -9,7 +9,6 @@ pub const LIBRARY_TILE: [u32; 2] = [0x3fc1d0, 0x0b3f5c];
 pub const SETTINGS_TILE: [u32; 2] = [0xa79bff, 0x4b3fb8];
 pub const FALLBACK_TILE: [u32; 2] = [0x2e8fa8, 0x123a52];
 
-// Bitmap artwork takes ARGB; renderer palette entries above are RGB.
 pub const ARTWORK_BACKGROUND: u32 = 0xff242426;
 pub const ARTWORK_GLOW: [u32; 2] = [0x38ffffff, 0x00ffffff];
 pub const ARTWORK_NEUTRAL: [u32; 2] = [0xff6e6e74, 0xff3a3a3c];
