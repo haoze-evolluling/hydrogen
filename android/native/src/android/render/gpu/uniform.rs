@@ -1,4 +1,3 @@
-
 use bytemuck::{Pod, Zeroable};
 
 pub const UNIFORM_ALIGNMENT: usize = 256;

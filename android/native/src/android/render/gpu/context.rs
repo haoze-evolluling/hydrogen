@@ -1,4 +1,3 @@
-
 use super::error::{GpuError, GpuErrorKind};
 use super::surface::{NativeWindow, block_on};
 use super::{log, log_error};

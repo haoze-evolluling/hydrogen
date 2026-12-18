@@ -1,4 +1,3 @@
-
 use super::frame::{BatchDraw, BatchRun, Frame};
 use super::uniform::BatchUniform;
 use crate::android::render::batch::Batch;

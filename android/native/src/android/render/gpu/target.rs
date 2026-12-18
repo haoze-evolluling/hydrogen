@@ -1,4 +1,3 @@
-
 use super::log_error;
 use super::texture::{TextureHandle, TextureStore};
 use crate::geometry::Size;

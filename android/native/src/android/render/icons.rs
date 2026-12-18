@@ -1,4 +1,3 @@
-
 use super::batch::{Batch, Color};
 use crate::geometry::Rect;
 

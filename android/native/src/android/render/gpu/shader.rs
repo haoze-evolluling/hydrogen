@@ -1,4 +1,3 @@
-
 use super::log_error;
 use super::surface::block_on;
 

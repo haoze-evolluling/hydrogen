@@ -1,4 +1,3 @@
-
 use super::context::GpuContext;
 use super::error::GpuErrorKind;
 use super::frame::Frame;
@@ -534,7 +533,6 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 fn dest_len(store: &TextureStore, handle: u32) -> usize {
     store.entry(handle).map(|e| e.bytes).unwrap_or(0)
 }
-
 
 const PARITY_W: i32 = 240;
 const PARITY_H: i32 = 160;

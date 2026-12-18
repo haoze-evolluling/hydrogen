@@ -1,4 +1,3 @@
-
 use super::context::GpuContext;
 use super::error::{GpuError, GpuErrorKind};
 use crate::geometry::Size;

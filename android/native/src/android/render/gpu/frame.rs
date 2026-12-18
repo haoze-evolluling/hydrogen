@@ -1,4 +1,3 @@
-
 use super::context::GpuContext;
 use super::error::{GpuError, GpuErrorKind};
 use super::pipeline::{BatchPipeline, BatchVertex, GlassPipelines, TilePipeline};
