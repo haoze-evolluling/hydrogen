@@ -2,7 +2,6 @@ package com.hydrogen.launcher.data
 
 import androidx.annotation.Keep
 
-/** Android-facing settings fields exchanged with the Rust model. */
 @Keep
 internal class DesktopFields(
     @JvmField val wallpaper: String,

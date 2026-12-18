@@ -34,11 +34,6 @@ internal data class UpdateState(
     val message: String? = null,
 )
 
-/**
- * App-wide update flow: check the GitHub latest release, download the APK, then hand it to the
- * system installer. This is DITING's pipeline (checker, downloader and FileProvider hand-off)
- * brought in-process, since Hydrogen has no Flutter/Rust layer to bridge to.
- */
 internal object AppUpdateManager {
     private const val UPDATE_DIR = "app-update"
     private const val PREFS = "app_update"
@@ -58,7 +53,6 @@ internal object AppUpdateManager {
         appContext = context.applicationContext
     }
 
-    /** At most one silent check per six hours, so the panel can hint at a new build without popups. */
     fun startupCheck() {
         if (appContext == null) return
         if (checking || downloading || state.value.stage != UpdateStage.Idle) return
@@ -67,7 +61,6 @@ internal object AppUpdateManager {
         check()
     }
 
-    /** OK on the update tile: check, then download, then hand over to the system installer. */
     fun onActivate() {
         when (state.value.stage) {
             UpdateStage.Idle, UpdateStage.UpToDate, UpdateStage.Failed -> check()
@@ -96,7 +89,6 @@ internal object AppUpdateManager {
                     is ReleaseLookup.Failed ->
                         UpdateState(stage = UpdateStage.Failed, message = result.message)
                 }
-                // Only a completed lookup resets the timer; a network failure may retry on next start.
                 if (result !is ReleaseLookup.Failed) {
                     preferences()?.edit()
                         ?.putLong(KEY_LAST_CHECK, System.currentTimeMillis())
@@ -194,7 +186,6 @@ internal object AppUpdateManager {
         if (failure != null) updateState.value = state.value.copy(message = failure)
     }
 
-    /** Verifies the package belongs to Hydrogen, then opens the system installer over FileProvider. */
     @Suppress("DEPRECATION")
     private fun openInstaller(context: Context, file: File): String? {
         if (!file.exists()) return "更新包已丢失，请重新下载"

@@ -1,13 +1,11 @@
 package com.hydrogen.launcher.data
 
-/** One slot of the home Dock: a built-in screen or an app identified by package. */
 sealed interface DockSlot {
     data object Library : DockSlot
     data object Settings : DockSlot
     data class AppEntry(val packageName: String) : DockSlot
 
     companion object {
-        /** Must match Rust `desktop.rs::MAX_DOCK_SLOTS`. */
         internal const val MAX = 8
     }
 }

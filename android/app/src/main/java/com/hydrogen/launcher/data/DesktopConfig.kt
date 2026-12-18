@@ -18,7 +18,6 @@ internal enum class BlurMode(val nativeId: Int, val label: String, val minSdk: I
     }
 }
 
-/** Settings snapshot used by the Android UI. Rust evaluates and serializes it. */
 internal data class DesktopConfig(
     val wallpaper: String = BuiltInWallpaper.Coast.id,
     val bingAutoUpdate: Boolean = true,
