@@ -161,7 +161,7 @@ Release 必须配置签名，否则构建在 `preReleaseBuild` 阶段报错。�
 
 ### 版本与产物
 
-- 版本号统一在 `android/gradle.properties` 中维护：`hydrogen.versionName` 与 `hydrogen.versionCode`；`build_apk.bat` 也读取该版本号。
+- 版本号统一在 `android/gradle.properties` 中维护 `hydrogen.versionName`（`MAJOR.MINOR.PATCH`），`build_apk.bat` 也读取该版本号；`versionCode` 由 `versionName` 自动推导为 `major*10000 + minor*100 + patch`（如 `0.3.0` → `300`），无需单独维护。
 - 原始产物位于 `android/app/build/outputs/apk/<debug|release>/`。
 - 构建完成后会自动复制带版本号的副本到 `android/app/build/outputs/apk/versioned/<debug|release>/`，文件名为 `Hydrogen-<type>-v<version>.apk`。
 - Release 变体启用 R8 混淆与资源收缩。

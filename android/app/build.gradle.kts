@@ -66,10 +66,21 @@ val debugAbis = requestedAbis ?: allAbis
 val releaseAbis = requestedAbis ?: releaseDefaultAbis
 
 // ---- Version (single source of truth: android/gradle.properties) ----------
+// versionCode is derived from versionName as major*10000 + minor*100 + patch,
+// e.g. 0.3.0 -> 300, so bumping versionName is enough to bump the code.
 val hydrogenVersionName: String =
-    providers.gradleProperty("hydrogen.versionName").get()
-val hydrogenVersionCode: Int =
-    providers.gradleProperty("hydrogen.versionCode").get().toInt()
+    providers.gradleProperty("hydrogen.versionName").get().trim()
+val hydrogenVersionCode: Int = run {
+    val parts = hydrogenVersionName.split('.')
+    require(parts.size == 3 && parts.all { it.isNotEmpty() && it.all(Char::isDigit) }) {
+        "hydrogen.versionName must look like MAJOR.MINOR.PATCH, got '$hydrogenVersionName'"
+    }
+    val (major, minor, patch) = parts.map(String::toInt)
+    require(major in 0..2100 && minor in 0..99 && patch in 0..99) {
+        "hydrogen.versionName out of range (major<=2100, minor<=99, patch<=99): '$hydrogenVersionName'"
+    }
+    major * 10000 + minor * 100 + patch
+}
 
 android {
     namespace = "com.hydrogen.launcher"
