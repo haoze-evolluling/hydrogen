@@ -15,7 +15,6 @@ internal data class HomeNode(
     val clickable: Boolean, val editable: Boolean, val selected: Boolean,
 )
 
-/** Expose the GL controls and text to Android using the same bounds used for drawing and hit testing. */
 internal class HomeAccessibility(
     view: View,
     private val activate: (HomeNode, Boolean) -> Boolean,

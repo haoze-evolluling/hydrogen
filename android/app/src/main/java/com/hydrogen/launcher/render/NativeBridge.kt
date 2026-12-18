@@ -43,7 +43,6 @@ internal class NativeTile(entry: DockEntry) {
     }
 }
 
-/** All entry points run on the LauncherView's dedicated render thread. */
 @Keep
 internal object NativeBridge {
     init { System.loadLibrary("hydrogen") }

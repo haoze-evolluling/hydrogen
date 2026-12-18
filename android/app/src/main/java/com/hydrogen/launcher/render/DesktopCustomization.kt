@@ -232,7 +232,6 @@ internal class DesktopCustomization(
         }
     }
 
-    /** Replaces the gallery with a loading row until the download finishes. */
     private fun fetchBing() {
         if (working) return view.resumeInput()
         working = true
@@ -263,7 +262,6 @@ internal class DesktopCustomization(
         }
     }
 
-    /** Runs in the background when Bing is the current wallpaper and its image is stale. */
     fun refreshWallpaperIfNeeded() {
         if (config.wallpaper != BuiltInWallpaper.Bing.id || !config.bingAutoUpdate) return
         if (bingRefreshing) return

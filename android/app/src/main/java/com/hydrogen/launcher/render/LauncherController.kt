@@ -11,7 +11,6 @@ import com.hydrogen.launcher.data.LauncherApps
 import com.hydrogen.launcher.data.updater.AppUpdateManager
 import com.hydrogen.launcher.data.updater.UpdateStage
 
-/** Publishes the launcher data to the GL thread and handles its calls into Android. */
 internal class LauncherController(
     activity: ComponentActivity,
     val view: LauncherView,

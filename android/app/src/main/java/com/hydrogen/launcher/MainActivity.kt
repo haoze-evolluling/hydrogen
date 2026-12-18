@@ -43,7 +43,6 @@ class MainActivity : ComponentActivity() {
     private var resourceKey = ""
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // A replacement ends with PACKAGE_REPLACED after the remove/add pair.
             if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false) && intent.action != Intent.ACTION_PACKAGE_REPLACED) return
             preload(canvasWidth, refresh = true)
         }
@@ -107,8 +106,6 @@ class MainActivity : ComponentActivity() {
         resourceKey = key
         loadJob?.cancel()
         loadJob = lifecycleScope.launch {
-            // Package replacement can briefly return an empty list. Keep the last complete Dock
-            // during the retry, but allow a confirmed last uninstall to clear the app library.
             suspend fun load(): List<AppItem>? = try {
                 AppRepository.load(this@MainActivity, width, key, refresh)
             } catch (cancel: CancellationException) {
@@ -124,7 +121,6 @@ class MainActivity : ComponentActivity() {
             }
             if (loaded == null && apps != null) return@launch
             val items = loaded.orEmpty()
-            // Keep a newer default Dock computation if the usage changed during the preference read.
             do {
                 val before = apps
                 val slots = withContext(Dispatchers.IO) { AppRepository.defaultDock(this@MainActivity, items) }
@@ -149,7 +145,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The default Dock follows usage changes made while the library was open. */
     private fun refreshDock() {
         val shown = apps ?: return
         lifecycleScope.launch {
