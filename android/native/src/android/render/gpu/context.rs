@@ -1,9 +1,3 @@
-//! `GpuContext` owns the wgpu instance/adapter/device/queue stack and, when it
-//! is attached to a Java Surface, the wgpu surface and its configuration.
-//!
-//! Creation rarely fails on the accepted MuMu device (wgpu's GL backend is
-//! the only accepted backend); every failure is returned as a `GpuError` and
-//! logged with the `HydrogenRender` tag, never via a panic across JNI.
 
 use super::error::{GpuError, GpuErrorKind};
 use super::surface::{NativeWindow, block_on};
@@ -15,7 +9,6 @@ use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
 use wgpu::rwh::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
-/// The only accepted backend on the MuMu Android 12 API 32 x86_64 device.
 pub const BACKENDS: wgpu::Backends = wgpu::Backends::GL;
 
 pub struct GpuContext {
@@ -29,18 +22,12 @@ pub struct GpuContext {
     limits: wgpu::Limits,
     info: wgpu::AdapterInfo,
     _device_lost: Arc<Mutex<Option<String>>>,
-    // Must be declared after `surface`: Rust drops fields in declaration order,
-    // so the wgpu Surface is released before the ANativeWindow reference.
     _window: Option<NativeWindow>,
 }
 
 fn new_instance() -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = BACKENDS;
-    // wgpu's build-config default turns on backend validation/debug output in
-    // debug builds (extra driver round trips on the GL path). The wgpu-core
-    // validation and our labelled error scopes stay enabled; only the backend
-    // debug hooks are turned off for a steady per-frame cost.
     descriptor.flags = wgpu::InstanceFlags::empty();
     wgpu::Instance::new(descriptor)
 }
@@ -82,8 +69,6 @@ fn validate_size(width: i32, height: i32, max: u32) -> Result<Size, GpuError> {
     Ok(Size { width, height })
 }
 
-/// Prefer a non-sRGB format: the legacy GL path does no sRGB decode on
-/// read and every wgpu attachment must keep that blend behaviour.
 pub fn choose_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
     formats
         .iter()
@@ -97,9 +82,6 @@ fn request_device(
 ) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let mut descriptor = wgpu::DeviceDescriptor::default();
     descriptor.label = Some("hydrogen-gpu");
-    // Do not use Limits::downlevel_defaults() here: its max_texture_dimension_2d
-    // is 2048 and rejects 3000x2120 surfaces. Ask for exactly what the adapter
-    // advertises.
     descriptor.required_limits = adapter.limits();
     let (device, queue) = block_on(adapter.request_device(&descriptor))
         .map_err(|error| format!("request_device: {error}"))?;
@@ -117,8 +99,6 @@ fn request_device(
 }
 
 impl GpuContext {
-    /// Create a context from a Java Surface (the production path). Reuses the
-    /// ANativeWindow -> wgpu::Surface handshake proven by the Phase 0 probe.
     pub fn from_surface(
         env: &JNIEnv<'_>,
         surface_object: &JObject<'_>,
@@ -148,8 +128,6 @@ impl GpuContext {
             raw_window_handle: RawWindowHandle::AndroidNdk(handle),
             raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
         };
-        // SAFETY: the Java Surface outlives the GpuContext; the window reference
-        // is held in `_window` and dropped after the surface.
         let surface = unsafe { instance.create_surface_unsafe(target) }.map_err(|error| {
             GpuError::new(
                 GpuErrorKind::DeviceCreation,
@@ -225,8 +203,6 @@ impl GpuContext {
         })
     }
 
-    /// Off-screen context for tests and frame baking. No surface is involved;
-    /// the same adapter/device limits path as the production context is used.
     #[cfg(debug_assertions)]
     pub fn offscreen(width: i32, height: i32) -> Result<Self, GpuError> {
         if width <= 0 || height <= 0 {
@@ -312,8 +288,6 @@ impl GpuContext {
             .is_some()
     }
 
-    /// Apply a new pixel size. A surface-backed context reconfigures the
-    /// swap chain immediately; an off-screen context only records its size.
     pub fn resize(&mut self, width: i32, height: i32) -> Result<(), GpuError> {
         let size = validate_size(width, height, self.limits.max_texture_dimension_2d)?;
         self.size = size;
@@ -326,7 +300,6 @@ impl GpuContext {
         Ok(())
     }
 
-    /// Re-apply the current `SurfaceConfiguration` after an Outdated result.
     pub fn reconfigure(&mut self) -> Result<(), GpuError> {
         let (Some(surface), Some(config)) = (self.surface.as_ref(), self.config.as_ref()) else {
             return Err(GpuError::new(
@@ -339,8 +312,6 @@ impl GpuContext {
         Ok(())
     }
 
-    /// Acquire the next surface texture. Lost/Outdated/Timeout never panic:
-    /// they come back as a typed, retryable error for the render loop.
     pub fn acquire_frame(&mut self) -> Result<wgpu::SurfaceTexture, GpuError> {
         let Some(surface) = self.surface.as_ref() else {
             return Err(GpuError::new(
@@ -374,8 +345,6 @@ impl GpuContext {
         }
     }
 
-    /// Run `work` inside a fresh wgpu validation error scope and report any
-    /// error with its operation name through the `HydrogenRender` tag.
     pub fn with_error_scope<T>(&self, operation: &str, work: impl FnOnce() -> T) -> Option<T> {
         let guard = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let value = work();
@@ -389,8 +358,6 @@ impl GpuContext {
         }
     }
 
-    /// Report a wgpu error with the operation name (and optional pipeline
-    /// label already included by the caller).
     pub fn report_error(&self, operation: &str, error: &wgpu::Error) {
         log_error(&format!("{operation}: {error}"));
     }

@@ -1,14 +1,3 @@
-//! Recorded frame command list: nothing here touches the GPU until `submit`.
-//!
-//! A frame is encoded into exactly one `CommandEncoder` and submitted with a
-//! single `queue.submit`. Consecutive 2D batch draws live in one render pass
-//! (`LoadOp::Clear` for the first, `LoadOp::Load` for later passes) so prior
-//! output is never discarded. Off-screen tile/glass passes are recorded in the
-//! same list and encoded before the main draws that sample their output.
-//!
-//! Vertex data is staged on the CPU while recording and written to one buffer
-//! per submit, so several `upload()` calls in the same frame accumulate
-//! instead of overwriting each other.
 
 use super::context::GpuContext;
 use super::error::{GpuError, GpuErrorKind};
@@ -24,21 +13,15 @@ pub struct BatchRun {
     pub texture: TextureHandle,
     pub first: u32,
     pub count: u32,
-    /// Per-run texture coordinate crop (xy origin, zw scale); the legacy
-    /// draw_inner set the crop uniform per run.
     pub crop: [f32; 4],
 }
 
-/// One recorded 2D batch draw (all runs share one uniform slot and one
-/// vertex array). `scissor` is a wgpu-style `[x, y, width, height]` rectangle
-/// in top-left framebuffer coordinates; None means the whole target.
 #[derive(Clone)]
 pub struct BatchDraw {
     pub vertices: Vec<BatchVertex>,
     pub uniform: BatchUniform,
     pub runs: Vec<BatchRun>,
     pub scissor: Option<[u32; 4]>,
-    /// Range of this draw's vertices inside the frame-wide vertex list.
     pub vertex_start: u32,
     pub vertex_count: u32,
 }
@@ -75,7 +58,6 @@ pub struct GlassSurfaceDraw {
 }
 
 pub enum FrameCommand {
-    /// Start a new pass with this clear colour on the frame's main target.
     Clear([f64; 4]),
     Batch(BatchDraw),
     TileBake(TileBakeDraw),
@@ -84,16 +66,13 @@ pub enum FrameCommand {
     GlassSurface(GlassSurfaceDraw),
 }
 
-/// Borrowed per-frame device objects used while encoding a `Frame`.
 pub struct FrameDevices<'a> {
     pub context: &'a GpuContext,
     pub textures: &'a TextureStore,
     pub batch: &'a BatchPipeline,
     pub tile: &'a TilePipeline,
     pub glass: &'a GlassPipelines,
-    /// Reused across frames: created on the first submit and grown when needed.
     pub vertex_buffer: &'a mut Option<wgpu::Buffer>,
-    /// One buffer backs all five dynamic-uniform arenas.
     pub uniform_buffer: &'a wgpu::Buffer,
     pub batch_arena: &'a mut UniformArena,
     pub tile_arena: &'a mut UniformArena,
@@ -105,7 +84,6 @@ pub struct FrameDevices<'a> {
 #[derive(Default)]
 pub struct Frame {
     commands: Vec<FrameCommand>,
-    /// Frame-wide, stable-order vertex list shared by every `BatchDraw`.
     vertices: Vec<BatchVertex>,
 }
 
@@ -118,7 +96,6 @@ impl Frame {
         Self::default()
     }
 
-    /// Drop the recorded command list but keep its allocations for reuse.
     pub fn reset(&mut self) {
         self.commands.clear();
         self.vertices.clear();
@@ -183,9 +160,6 @@ impl Frame {
         self.commands.is_empty()
     }
 
-    /// Encode and submit this command list into `view` (size `width` x
-    /// `height`). Returns a typed error (never panics) when a handle is
-    /// invalid or wgpu reports a validation error.
     pub fn submit(
         &self,
         dev: &mut FrameDevices<'_>,
@@ -199,7 +173,6 @@ impl Frame {
         let context = dev.context;
         let textures = dev.textures;
 
-        // The frame owns one contiguous vertex list; draw its range directly.
         let vertex_data = self.vertices.as_slice();
         let vertex_buffer = if vertex_data.is_empty() {
             None
@@ -229,7 +202,6 @@ impl Frame {
             Some(buffer)
         };
 
-        // Pre-compute per-command dynamic uniform offsets and upload the arenas.
         dev.batch_arena.clear();
         dev.tile_arena.clear();
         dev.crop_arena.clear();
@@ -282,8 +254,6 @@ impl Frame {
                 }
             }
         }
-        // All five arenas are slices of one buffer: copy them into one staging
-        // vector and upload it with a single write_buffer call.
         let whole: [&UniformArena; 5] = [
             dev.batch_arena,
             dev.tile_arena,
@@ -309,7 +279,6 @@ impl Frame {
             context.queue().write_buffer(dev.uniform_buffer, 0, &upload);
         }
 
-        // Validate every handle before encoding anything.
         let check = |handle: TextureHandle, what: &str| -> Result<(), GpuError> {
             if textures.entry(handle).is_some() {
                 Ok(())
@@ -380,7 +349,6 @@ impl Frame {
                         i += 1;
                     }
                     FrameCommand::Batch(_) => {
-                        // Coalesce consecutive batch commands into one pass.
                         let mut end = i + 1;
                         while end < self.commands.len()
                             && matches!(self.commands[end], FrameCommand::Batch(_))

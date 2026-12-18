@@ -1,9 +1,3 @@
-//! Bridge between the existing CPU geometry builder (`batch::Batch`) and the
-//! new wgpu 2D batch command list.
-//!
-//! All vertex/colour/gradient/rounded-shape maths and draw ordering stay in
-//! `batch.rs`; this module only copies the CPU vertex snapshot and its
-//! texture-ordered runs into a `gpu::Frame` command.
 
 use super::frame::{BatchDraw, BatchRun, Frame};
 use super::uniform::BatchUniform;
@@ -31,7 +25,6 @@ fn run_snapshot(batch: &Batch, crop_texture: u32, crop_uv: Rect) -> Vec<BatchRun
         .collect()
 }
 
-/// Record one `Batch::draw`-equivalent command into `frame`.
 #[allow(clippy::too_many_arguments)]
 pub fn record_batch(
     frame: &mut Frame,
@@ -73,8 +66,6 @@ pub fn record_batch(
     });
 }
 
-/// Record a `Batch::draw`-equivalent command clipped by a rectangular scissor
-/// (`x, y, width, height` in top-left framebuffer pixels).
 #[allow(clippy::too_many_arguments)]
 pub fn record_batch_scissored(
     frame: &mut Frame,
@@ -120,8 +111,6 @@ pub fn record_batch_scissored(
     );
 }
 
-/// Record an ordinary `Batch::draw`-equivalent command into the current
-/// thread-local frame (the production Scene path).
 #[allow(clippy::too_many_arguments)]
 pub fn record_batch_current(
     batch: &Batch,
@@ -148,7 +137,6 @@ pub fn record_batch_current(
     });
 }
 
-/// Record a scissored `Batch::draw`-equivalent command into the current frame.
 #[allow(clippy::too_many_arguments)]
 pub fn record_batch_scissored_current(
     batch: &Batch,

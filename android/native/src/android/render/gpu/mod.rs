@@ -1,7 +1,3 @@
-//! wgpu GPU infrastructure: device context, texture store, WGSL shaders,
-//! uniform arena, pipeline conventions and the recorded frame command list.
-//! The Phase 0 surface probe still lives in `surface.rs` and is kept as the
-//! feasibility baseline it proved.
 mod batch;
 mod context;
 mod error;
@@ -42,8 +38,6 @@ unsafe extern "C" {
 
 pub(super) fn log(message: &str) {
     if let Ok(message) = std::ffi::CString::new(message) {
-        // SAFETY: both pointers are valid for the duration of the call; the
-        // Android logger copies the supplied C strings before returning.
         unsafe {
             __android_log_write(4, c"HydrogenRender".as_ptr(), message.as_ptr());
         }
@@ -52,8 +46,6 @@ pub(super) fn log(message: &str) {
 
 pub(super) fn log_error(message: &str) {
     if let Ok(message) = std::ffi::CString::new(message) {
-        // SAFETY: both pointers are valid for the duration of the call; the
-        // Android logger copies the supplied C strings before returning.
         unsafe {
             __android_log_write(6, c"HydrogenRender".as_ptr(), message.as_ptr());
         }
@@ -72,9 +64,6 @@ pub(super) fn install_panic_hook() {
     });
 }
 
-/// Upload RGBA8 pixels to the current thread's `TextureStore`. Returns the
-/// opaque handle or 0 (after logging) when no runtime exists or the upload
-/// fails. The u32 handle contract is unchanged from the legacy GL path.
 pub fn texture_rgba(size: crate::geometry::Size, stride: usize, pixels: &[u8]) -> u32 {
     match runtime::with_runtime(|runtime| runtime.textures.create_rgba(size, stride, pixels)) {
         Some(Ok(handle)) => handle,
@@ -114,7 +103,6 @@ pub fn white_texture() -> u32 {
     runtime::with_runtime(|runtime| runtime.white).unwrap_or(0)
 }
 
-/// (blur available, liquid lens available) for the current runtime's sdk tier.
 pub fn glass_capabilities() -> (bool, bool) {
     runtime::with_runtime(|runtime| (runtime.has_blur(), runtime.has_lens()))
         .unwrap_or((false, false))
