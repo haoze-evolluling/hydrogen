@@ -52,7 +52,6 @@ fn java_strings<'local, 'a>(
     Ok(array)
 }
 
-/// Translate failures at the JVM boundary. An exception raised by a Java call stays pending.
 fn call<'local, T>(
     env: &mut JNIEnv<'local>,
     default: T,

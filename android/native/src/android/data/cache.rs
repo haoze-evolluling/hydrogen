@@ -15,8 +15,6 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::SystemTime;
 
-// The cache is the only source of tile artwork once the catalogue is loaded,
-// so it has to hold a typical living-room install without churning.
 const MAX_DISK_ENTRIES: usize = 512;
 const MAX_DISK_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_FOREGROUND_BYTES: usize = 8 * 1024 * 1024;
@@ -74,8 +72,6 @@ fn read_bitmap<'local>(
     Ok((!bitmap.is_null()).then_some(bitmap))
 }
 
-/// Parsed header of a cached `.tile` file: foreground length, placement and
-/// the fixed header size. `None` means the file cannot hold a valid tile.
 fn header(reader: &mut impl Read, len: u64) -> Result<Option<(usize, [f32; 4], usize)>> {
     if !(5..=MAX_DISK_BYTES).contains(&len) {
         return Ok(None);
@@ -98,7 +94,6 @@ fn header(reader: &mut impl Read, len: u64) -> Result<Option<(usize, [f32; 4], u
     Ok(Some((foreground_len, placement, header)))
 }
 
-/// True when a complete tile file is already on disk, without decoding it.
 pub fn is_cached(path: &Path) -> bool {
     let Ok(file) = File::open(path) else {
         return false;
@@ -158,9 +153,6 @@ pub fn lookup(canvas: &mut Canvas<'_, '_>, path: &Path) -> Option<Arc<Tile>> {
     }
 }
 
-/// Decode a cached tile outside the repository loader (the render thread
-/// uploads visible tiles on demand). The returned bitmaps stay referenced by
-/// the shared memory LRU until it evicts them.
 pub fn load(env: &mut JNIEnv<'_>, path: &Path) -> Option<Arc<Tile>> {
     let class = match Canvas::binding(env) {
         Ok(class) => class,
@@ -264,8 +256,6 @@ fn prune(directory: &Path) -> std::io::Result<()> {
 type Writes = Vec<(PathBuf, Arc<Tile>)>;
 type Batch = (PathBuf, Writes, mpsc::Sender<()>);
 
-/// Write the freshly generated tiles and wait for the batch to finish: the
-/// caller only returns cache paths, so they have to be readable right after.
 pub fn persist(env: &mut JNIEnv<'_>, directory: PathBuf, writes: Writes) -> Result<()> {
     static WRITER: OnceLock<Option<mpsc::Sender<Batch>>> = OnceLock::new();
     if writes.is_empty() {

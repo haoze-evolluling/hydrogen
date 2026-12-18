@@ -52,8 +52,6 @@ impl ArtJob<'_> {
             self.width,
             self.resources,
         );
-        // A complete cache file is all the renderer needs: only the path is
-        // returned, so the loader never keeps tile bitmaps alive.
         if cache::is_cached(&path) {
             return Ok(Some(Entry {
                 index,
@@ -163,7 +161,6 @@ fn load_art(
         }
         paths[entry.index] = Some(entry.path);
     }
-    // Wait for the batch so every returned path is readable by the renderer.
     cache::persist(env, directory, writes)?;
     Ok(paths)
 }

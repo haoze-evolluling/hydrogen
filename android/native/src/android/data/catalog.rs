@@ -70,7 +70,6 @@ fn app_info<'local>(env: &mut JNIEnv<'local>, activity: &JObject<'_>) -> Result<
 }
 
 fn revision(env: &mut JNIEnv<'_>, android: &JObject<'_>, info: &JObject<'_>) -> Result<String> {
-    // Resource changes on split APKs also invalidate the cached label and tile.
     let mut result = String::new();
     let base = JString::from(
         env.get_field(info, "publicSourceDir", "Ljava/lang/String;")?

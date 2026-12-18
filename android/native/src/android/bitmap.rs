@@ -30,7 +30,6 @@ struct LockedBitmap {
 
 impl Drop for LockedBitmap {
     fn drop(&mut self) {
-        // The guard lives on the JNI thread for the duration of with_rgba.
         unsafe { AndroidBitmap_unlockPixels(self.env, self.bitmap) };
     }
 }
@@ -45,7 +44,6 @@ pub(super) fn with_rgba<T>(
     let bitmap = bitmap.as_raw();
     let mut info = BitmapInfo::default();
     let mut data = ptr::null_mut();
-    // The bitmap is a live local/global reference on this JNI thread.
     if unsafe { AndroidBitmap_getInfo(env, bitmap, &mut info) } != 0 || info.format != RGBA_8888 {
         return None;
     }
@@ -63,7 +61,6 @@ pub(super) fn with_rgba<T>(
     if data.is_null() {
         return None;
     }
-    // Android keeps the stride-wide rows accessible until the lock is released.
     let rgba = unsafe { slice::from_raw_parts(data.cast::<u8>(), length) };
     Some(work(width, height, stride, rgba))
 }
