@@ -29,8 +29,8 @@
 - [x] Task 6: 清理 Kotlin Activity、渲染线程、控制器、无障碍与文字栅格化模块（每个批次不超过 5 个文件）。
 
 ### Checkpoint: Android 核心
-- [ ] Rust crate 检查通过，Android Debug 构建通过。
-- [ ] 确认 JNI 边界与渲染行为没有因注释清理改变。
+- [x] Rust crate 检查通过，Android Debug 构建通过。
+- [x] 确认 JNI 边界与渲染行为没有因注释清理改变。
 
 ### Phase 3: 测试、着色器与配置
 - [ ] Task 7: 清理 Rust 与 Android 仪器测试中的注释（每个批次不超过 5 个文件）。
