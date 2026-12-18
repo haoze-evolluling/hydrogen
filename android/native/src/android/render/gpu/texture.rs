@@ -1,5 +1,3 @@
-//! GPU texture storage: opaque `u32` handles map to a texture, its view and
-//! the shared-sampler bind group used by every pipeline.
 
 use super::context::GpuContext;
 use super::error::{GpuError, GpuErrorKind};
@@ -19,9 +17,6 @@ pub struct TextureEntry {
     pub bytes: usize,
 }
 
-/// The only sampler used by the whole renderer: linear filter, clamped edges,
-/// no mipmaps (all textures are single level and sampled with an explicit
-/// level in WGSL).
 pub fn create_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("hydrogen-sampler"),
@@ -35,8 +30,6 @@ pub fn create_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     })
 }
 
-/// Bind group layout shared by every texture-consuming pipeline:
-/// 0 = sampled 2D texture, 1 = shared sampler.
 pub fn texture_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("hydrogen-texture-layout"),
@@ -175,9 +168,6 @@ impl TextureStore {
         handle
     }
 
-    /// Upload tightly-or-strided RGBA8 pixels. Rows shorter than
-    /// COPY_BYTES_PER_ROW_ALIGNMENT are padded for the GPU copy; `stride` may
-    /// be any value >= width*4 (width does not have to be a multiple of 4).
     pub fn create_rgba(
         &mut self,
         size: Size,
@@ -249,8 +239,6 @@ impl TextureStore {
         Ok(self.insert(texture, size))
     }
 
-    /// A renderable texture: color attachment, sampleable in later passes and
-    /// readable with `read_pixels`.
     pub fn create_target(&mut self, size: Size) -> Result<TextureHandle, GpuError> {
         self.validate_size(size, "create_target")?;
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -274,7 +262,6 @@ impl TextureStore {
         Ok(self.insert(texture, size))
     }
 
-    /// Copy a texture back to CPU memory, top-down RGBA8 with no padding.
     #[cfg(debug_assertions)]
     pub fn read_pixels(&self, handle: TextureHandle) -> Result<Vec<u8>, GpuError> {
         let entry = self.entries.get(&handle).ok_or_else(|| {
@@ -345,7 +332,6 @@ impl TextureStore {
         Ok(out)
     }
 
-    /// Drop textures immediately. Returns how many handles were removed.
     pub fn delete(&mut self, handles: &[u32]) -> usize {
         let mut removed = 0;
         for handle in handles {

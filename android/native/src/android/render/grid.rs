@@ -40,7 +40,6 @@ pub struct GridItem {
     pub tile: Tile,
     pub key: String,
     pub cover: String,
-    /// Path of the cached tile artwork; decoded only while the item is resident.
     pub art: String,
     custom_cover: bool,
     cover_tried: bool,
@@ -96,7 +95,6 @@ impl GridItem {
             Attached::Yes => self.art_tried = true,
             Attached::Missing => {
                 self.art_tried = true;
-                // A missing cache file leaves the letter plate visible.
                 self.tile.back = 0;
                 self.tile.fore = 0;
             }
@@ -260,7 +258,6 @@ impl Grid {
             self.snap_scroll((self.scroll.value + offset).clamp(0.0, self.max_scroll(l)));
             return;
         }
-        // Repeated keys check the destination viewport while a row is moving.
         let y = r.y + self.scroll.value - self.scroll_target;
         let bottom = y + stride - l.px(spec::ROW_BOTTOM_GAP);
         if y < c.y {

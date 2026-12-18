@@ -1,26 +1,15 @@
-//! Per-draw uniform data and the dynamic-offset arena that feeds it.
-//!
-//! Every struct is `#[repr(C)]` + bytemuck, with a layout that matches the
-//! WGSL struct byte for byte (16-byte vector alignment asserted below).
 
 use bytemuck::{Pod, Zeroable};
 
-/// Dynamic uniform offsets must be a multiple of this value.
 pub const UNIFORM_ALIGNMENT: usize = 256;
 
-/// Uniform block for the 2D batch pipeline (shared by all batch draws).
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct BatchUniform {
-    /// viewport size in physical pixels
     pub viewport: [f32; 2],
-    /// vertical shift applied to screen positions
     pub shift_y: f32,
-    /// opacity multiplier applied to vertex tint
     pub opacity: f32,
-    /// texture coordinate crop: xy origin, zw scale
     pub crop: [f32; 4],
-    /// rounded clip rectangle (x, y, w, h); radius < 0 disables clipping
     pub clip_rect: [f32; 4],
     pub clip_radius: f32,
     pub _pad: [f32; 3],
@@ -37,7 +26,6 @@ const _: () = {
     assert!(std::mem::offset_of!(BatchUniform, clip_radius) == 48);
 };
 
-/// Uniform block for the dock tile bake pipeline (Task 8).
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct TileUniform {
@@ -62,7 +50,6 @@ const _: () = {
     assert!(std::mem::offset_of!(TileUniform, fore_at) == 32);
 };
 
-/// Uniform block for the glass crop pass.
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct GlassCropUniform {
@@ -82,14 +69,12 @@ const _: () = {
     assert!(std::mem::offset_of!(GlassCropUniform, sample_footprint) == 40);
 };
 
-/// Uniform block for one Gaussian blur direction.
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct GlassBlurUniform {
     pub axis: [f32; 2],
     pub center_weight: f32,
     pub _pad0: f32,
-    /// WGSL uniform arrays have a 16-byte element stride: [offset, weight, 0, 0].
     pub taps: [[f32; 4]; 6],
 }
 
@@ -100,8 +85,6 @@ const _: () = {
     assert!(std::mem::offset_of!(GlassBlurUniform, taps) == 16);
 };
 
-/// Uniform block for the glass surface (tint/sheen/light/shade and, for the
-/// lens variant, the refraction parameters).
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct GlassSurfaceUniform {
@@ -162,9 +145,6 @@ fn align_up(value: usize, alignment: usize) -> usize {
     value.div_ceil(alignment) * alignment
 }
 
-/// A slice of the context's single dynamic-uniform buffer. All five arenas
-/// share one buffer so a frame uploads its uniforms with one `write_buffer`.
-/// `push` returns the 256-byte-aligned dynamic offset passed to `set_bind_group`.
 pub struct UniformArena {
     bind_group: wgpu::BindGroup,
     data: Vec<u8>,
@@ -173,8 +153,6 @@ pub struct UniformArena {
 }
 
 impl UniformArena {
-    /// A `capacity`-byte slice at `base` of the context's shared uniform
-    /// buffer. Slots hold `T` (256-byte alignment is the caller's concern).
     pub fn new_shared<T: Pod>(
         device: &wgpu::Device,
         buffer: &wgpu::Buffer,
@@ -219,8 +197,6 @@ impl UniformArena {
         self.data.clear();
     }
 
-    /// Reserve a 256-byte-aligned slot and copy `value` into it. Returns the
-    /// dynamic offset, or None when the arena is full.
     pub fn push<T: Pod>(&mut self, value: &T) -> Option<u32> {
         let offset = align_up(self.data.len(), UNIFORM_ALIGNMENT);
         let end = offset.checked_add(std::mem::size_of::<T>())?;

@@ -1,6 +1,5 @@
 pub type Millis = i64;
 
-// Android KeyEvent and MotionEvent codes at the JNI boundary.
 pub const BACK: i32 = 4;
 pub const UP: i32 = 19;
 pub const DOWN: i32 = 20;
