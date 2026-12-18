@@ -48,7 +48,6 @@ pub enum MatchMode {
     },
 }
 
-/// The exclusive bounds of the matching pixels in a region of a stride-wide image.
 pub fn bounds(
     image: &[u32],
     stride: usize,
@@ -104,7 +103,6 @@ pub fn bounds(
     (result.bottom != 0).then_some(result)
 }
 
-/// Per-channel upper median, accepted only when the band is mostly that colour.
 pub fn band_color(image: &[u32], stride: usize, area: Bounds) -> Option<u32> {
     if !area.valid(image, stride) {
         return None;

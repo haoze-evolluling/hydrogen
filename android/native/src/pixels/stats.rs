@@ -11,7 +11,6 @@ fn hue_bin(color: u32) -> usize {
     ((hsv.hue + 15.0) / 30.0) as usize % 12
 }
 
-/// Hue groups near each other contribute to the same logo colour.
 pub fn multi_color(pixels: &[u32], plate: u32) -> bool {
     let mut bins = [0usize; 14];
     let plate_hue = (plate != 0).then(|| hue_bin(plate)).filter(|&bin| bin < 12);

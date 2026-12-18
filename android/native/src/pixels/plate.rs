@@ -6,7 +6,6 @@ const EDGE_NOISE: i32 = 12;
 fn rounded_byte(value: f32) -> u32 {
     let value = value.clamp(0.0, 255.0);
     let whole = value as u32;
-    // Preserve Java half-up rounding, including values immediately below a half.
     whole + u32::from(value - whole as f32 >= 0.5)
 }
 
@@ -15,7 +14,6 @@ fn unmix(color: u32, plate: u32, share: f32, shift: u32) -> u32 {
     rounded_byte(base as f32 + (channel(color, shift) - base) as f32 / share)
 }
 
-/// Remove the background of an icon. The supplied plate colours define the image's rows.
 pub fn remove_plate(
     pixels: &mut [u32],
     width: usize,
@@ -39,7 +37,6 @@ pub fn remove_plate(
     for (y, &plate) in plates.iter().enumerate() {
         let first = y.saturating_sub(RADIUS);
         let last = (y + RADIUS).min(height - 1);
-        // Read ahead before modifying the source. Each original row stays until its last window.
         while next <= last {
             let slot = &mut distances[(next % ROWS) * width..][..width];
             for (&pixel, d) in pixels[next * width..][..width].iter().zip(slot) {
