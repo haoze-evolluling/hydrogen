@@ -11,7 +11,6 @@ const SETTINGS_LIMIT: u64 = 512 * 1024;
 const ARTWORK_LIMIT: u64 = 12 * 1024 * 1024;
 const ARTWORK_COUNT: usize = 1024;
 const CONTENT_LIMIT: u64 = 128 * 1024 * 1024;
-/// The stored contents and ZIP headers fit within this bound.
 pub const ARCHIVE_LIMIT: u64 = CONTENT_LIMIT + 2 * 1024 * 1024;
 
 fn copy_bounded(source: &mut impl Read, output: &mut impl Write, limit: u64) -> io::Result<u64> {
@@ -37,7 +36,6 @@ pub fn export(destination: &Path, artwork: &Path, config: &DesktopConfig) -> io:
         return Err(invalid("Backup settings exceed size limit"));
     }
     let mut zip = ZipWriter::new(BufWriter::new(File::create(destination)?));
-    // Images are already JPEG-encoded. Store all entries without a native compression library.
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     zip.start_file(SETTINGS, options)?;
     zip.write_all(settings.as_bytes())?;
@@ -56,7 +54,6 @@ pub fn export(destination: &Path, artwork: &Path, config: &DesktopConfig) -> io:
     zip.finish()?.flush()
 }
 
-/// Extract validated backup entries into the caller's private staging directory.
 pub fn extract(archive: &Path, staging: &Path) -> io::Result<DesktopConfig> {
     let file = File::open(archive)?;
     if file.metadata()?.len() > ARCHIVE_LIMIT {
@@ -114,7 +111,6 @@ mod tests {
 
     static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
 
-    /// A uniquely named directory under the system temp dir, removed when the test ends.
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -133,7 +129,6 @@ mod tests {
             self.0.join(name)
         }
 
-        /// A fresh staging directory, since extraction never overwrites existing files.
         fn staging(&self, name: &str) -> PathBuf {
             let staging = self.0.join(name);
             std::fs::create_dir_all(&staging).unwrap();
@@ -185,8 +180,6 @@ mod tests {
         !crc
     }
 
-    /// Writes a stored (uncompressed) ZIP by hand, so tests can express archives that a
-    /// conforming writer refuses to produce, such as one with duplicate entry names.
     fn write_zip(destination: &Path, entries: &[Entry]) {
         let mut archive = Vec::new();
         let mut directory = Vec::new();
@@ -230,7 +223,6 @@ mod tests {
         std::fs::write(destination, archive).unwrap();
     }
 
-    /// Exports a two-artwork configuration and returns the archive and its staging directory.
     fn exported_fixture(directory: &TempDir) -> (PathBuf, PathBuf) {
         let artwork = directory.join("desktop-art");
         std::fs::create_dir_all(&artwork).unwrap();

@@ -43,7 +43,6 @@ impl Mul<f32> for Point {
     }
 }
 
-/// Screen coordinates and bitmap UVs both start at the top left.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
     pub x: f32,
@@ -112,7 +111,6 @@ pub enum PathSegment {
     Cubic(Point, Point, Point),
 }
 
-/// Continuous corners shared by the renderer mesh and the Android bitmap clip.
 pub fn trace_smooth_rect(
     top_left: Point,
     bottom_right: Point,
@@ -184,7 +182,6 @@ pub fn trace_smooth_rect(
 #[derive(Clone, Copy)]
 pub struct Edge {
     pub point: Point,
-    /// Miter for offsetting both adjacent edges by one pixel.
     pub normal: Point,
 }
 
@@ -206,25 +203,22 @@ pub fn smooth_rect(rect: Rect, radius: f32, smoothing: f32) -> Vec<Edge> {
         Point::new(rect.right(), rect.bottom()),
         radius,
         smoothing,
-        |segment| {
-            match segment {
-                PathSegment::Move(point) | PathSegment::Line(point) => append(&mut points, point),
-                PathSegment::Cubic(b, c, d) => {
-                    let a = points[points.len() - 1];
-                    // Subdivide long curves more finely on 4K surfaces.
-                    let bend = (a - b * 2.0 + c).length() + (b - c * 2.0 + d).length();
-                    let steps = ((bend.sqrt() * 2.0).ceil() as i32).clamp(1, 64);
-                    for i in 1..=steps {
-                        let t = i as f32 / steps as f32;
-                        let s = 1.0 - t;
-                        append(
-                            &mut points,
-                            a * (s * s * s)
-                                + b * (3.0 * s * s * t)
-                                + c * (3.0 * s * t * t)
-                                + d * (t * t * t),
-                        );
-                    }
+        |segment| match segment {
+            PathSegment::Move(point) | PathSegment::Line(point) => append(&mut points, point),
+            PathSegment::Cubic(b, c, d) => {
+                let a = points[points.len() - 1];
+                let bend = (a - b * 2.0 + c).length() + (b - c * 2.0 + d).length();
+                let steps = ((bend.sqrt() * 2.0).ceil() as i32).clamp(1, 64);
+                for i in 1..=steps {
+                    let t = i as f32 / steps as f32;
+                    let s = 1.0 - t;
+                    append(
+                        &mut points,
+                        a * (s * s * s)
+                            + b * (3.0 * s * s * t)
+                            + c * (3.0 * s * t * t)
+                            + d * (t * t * t),
+                    );
                 }
             }
         },

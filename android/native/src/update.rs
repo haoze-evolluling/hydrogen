@@ -27,7 +27,6 @@ fn components(version: &str) -> Option<Vec<i64>> {
         .collect()
 }
 
-/// Numeric dotted comparison, with missing components treated as zero.
 pub fn is_newer(remote: &str, current: &str) -> bool {
     let (Some(remote), Some(current)) = (components(remote), components(current)) else {
         return false;

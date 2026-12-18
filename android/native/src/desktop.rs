@@ -52,7 +52,6 @@ fn read_blur_mode<'de, D: serde::Deserializer<'de>>(input: D) -> Result<BlurMode
     })
 }
 
-/// Settings shared by desktop.json and the backup archive.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopConfig {
@@ -109,7 +108,6 @@ impl DesktopConfig {
         Ok(config)
     }
 
-    /// Retired built-in wallpapers fall back to the default instead of discarding the settings.
     fn migrate(&mut self) {
         if RETIRED_WALLPAPERS.contains(&self.wallpaper.as_str()) {
             self.wallpaper = "coast".into();
